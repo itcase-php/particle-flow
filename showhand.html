@@ -1,0 +1,2443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Particle Flow - Gesture Controlled 3D Particle System</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+@font-face {
+  font-family: 'SystemUI';
+  src: local('Segoe UI'), local('SF Pro Display'), local('Helvetica Neue'), local('Arial');
+}
+
+:root {
+  --accent: #00e5ff;
+  --accent-dim: #00b8d4;
+  --bg: #020208;
+  --panel: rgba(12, 14, 24, 0.88);
+  --panel-border: rgba(0, 229, 255, 0.12);
+  --text: #e0e6ed;
+  --text-dim: #7a8a9e;
+  --surface: rgba(255, 255, 255, 0.04);
+  --radius: 14px;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: 'SystemUI', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+#three-canvas {
+  position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  z-index: 1;
+}
+
+/* ── Webcam Overlay ── */
+#webcam-container {
+  position: fixed;
+  bottom: 24px; left: 24px;
+  width: 280px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  z-index: 100;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 60px rgba(0, 229, 255, 0.04);
+  transition: opacity 0.3s, transform 0.3s;
+}
+#webcam-container.hidden { opacity: 0; transform: translateY(20px); pointer-events: none; }
+#webcam-container .cam-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--panel-border);
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+#webcam-container .cam-header .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+  animation: pulse-dot 2s infinite;
+}
+.cam-header .dot.off {
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+  animation: none;
+}
+.cam-header .dot.live {
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+#webcam-wrapper {
+  position: relative;
+  width: 100%; aspect-ratio: 4/3;
+  background: #000;
+}
+#webcam-video {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  opacity: 0.85;
+}
+#hand-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  transform: scaleX(-1);
+}
+
+/* ── Control Panel ── */
+#control-panel {
+  position: fixed;
+  top: 24px; right: 24px;
+  width: 300px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  z-index: 100;
+  box-shadow: 0 12px 48px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.03);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
+}
+#control-panel.collapsed { transform: translateX(340px); opacity: 0; }
+#control-panel::-webkit-scrollbar { width: 4px; }
+#control-panel::-webkit-scrollbar-track { background: transparent; }
+#control-panel::-webkit-scrollbar-thumb { background: rgba(0,229,255,0.15); border-radius: 2px; }
+
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.panel-title {
+  font-size: 13px; font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: linear-gradient(135deg, var(--accent), #7c4dff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.panel-close {
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: var(--surface);
+  border-radius: 8px; color: var(--text-dim);
+  cursor: pointer; font-size: 14px;
+  transition: all 0.2s;
+}
+.panel-close:hover { background: rgba(0,229,255,0.1); color: var(--accent); }
+
+.panel-section {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.panel-section:last-child { border-bottom: none; }
+
+.section-label {
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 14px;
+}
+
+.control-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.control-row:last-child { margin-bottom: 0; }
+
+.control-label {
+  font-size: 12px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.control-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Range Slider */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 2px;
+  outline: none;
+  margin: 8px 0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4), 0 2px 6px rgba(0,0,0,0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.6), 0 2px 8px rgba(0,0,0,0.4);
+}
+input[type="range"]::-webkit-slider-thumb:active { transform: scale(1.1); }
+input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px;
+  border-radius: 50%; border: none;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+}
+
+/* Color Input */
+input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 36px; height: 24px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+input[type="color"]:hover {
+  border-color: rgba(0, 229, 255, 0.4);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.15);
+}
+input[type="color"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
+}
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+
+.color-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 6px;
+}
+.color-group {
+  display: flex; align-items: center; gap: 6px;
+}
+.color-hex {
+  font-size: 11px;
+  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  color: var(--text-dim);
+  min-width: 54px;
+  letter-spacing: 0.04em;
+}
+
+/* Toggle Switch */
+.toggle-switch {
+  position: relative;
+  width: 40px; height: 22px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 11px;
+  cursor: pointer;
+  transition: background 0.3s;
+  border: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+}
+.toggle-switch.active {
+  background: rgba(0, 229, 255, 0.25);
+  border-color: rgba(0, 229, 255, 0.3);
+}
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.toggle-switch.active::after {
+  transform: translateX(18px);
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(0,229,255,0.5);
+}
+
+/* Preset Buttons */
+.preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.preset-btn {
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+  font-family: inherit;
+}
+.preset-btn:hover {
+  border-color: var(--accent);
+  background: rgba(0,229,255,0.08);
+  color: var(--accent);
+  box-shadow: 0 0 12px rgba(0,229,255,0.08);
+}
+.preset-btn.model-active {
+  border-color: var(--accent);
+  background: rgba(0,229,255,0.15);
+  color: var(--accent);
+  box-shadow: 0 0 16px rgba(0,229,255,0.15), inset 0 0 12px rgba(0,229,255,0.06);
+}
+.model-import-row {
+  margin-top: 10px;
+}
+.import-btn-full {
+  width: 100%;
+}
+.model-transition-row {
+  margin-top: 10px;
+}
+
+/* Gesture HUD */
+#gesture-hud {
+  position: fixed;
+  top: 24px; right: 24px;
+  display: flex; flex-direction: column; gap: 8px;
+  z-index: 99;
+  transition: opacity 0.3s;
+}
+#gesture-hud.panel-open { opacity: 0; pointer-events: none; }
+.hud-badge {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  transition: all 0.3s;
+}
+.hud-badge .icon {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.hud-badge .icon.green { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.hud-badge .icon.cyan { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.hud-badge .icon.amber { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+.hud-badge .icon.red { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+/* Stats */
+#stats-display {
+  position: fixed;
+  top: 24px; left: 24px;
+  padding: 12px 18px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  z-index: 100;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#stats-display span { color: var(--accent); font-weight: 700; }
+.stats-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stats-row .stats-sep {
+  color: rgba(255,255,255,0.1);
+  font-weight: 400;
+}
+.stats-gesture {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stats-gesture .gesture-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.stats-gesture .gesture-dot.aggregating {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.stats-gesture .gesture-dot.dispersing {
+  background: #ff6ec7;
+  box-shadow: 0 0 6px #ff6ec7;
+}
+.stats-gesture .gesture-dot.neutral {
+  background: var(--text-dim);
+  box-shadow: 0 0 4px var(--text-dim);
+}
+.stats-gesture .gesture-dot.pointing {
+  background: #ffd700;
+  box-shadow: 0 0 6px #ffd700;
+}
+.stats-gesture .gesture-dot.peace {
+  background: #7b68ee;
+  box-shadow: 0 0 6px #7b68ee;
+}
+.stats-gesture .gesture-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Toggle Panel Button */
+#toggle-panel {
+  position: fixed;
+  top: 24px; right: 24px;
+  width: 40px; height: 40px;
+  display: none;
+  align-items: center; justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--accent);
+  cursor: pointer;
+  z-index: 99;
+  font-size: 16px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  transition: all 0.2s;
+}
+#toggle-panel:hover { background: rgba(0,229,255,0.1); }
+#toggle-panel.visible { display: flex; }
+
+/* Fullscreen Button */
+.fullscreen-btn {
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: var(--surface);
+  border-radius: 8px; color: var(--text-dim);
+  cursor: pointer; font-size: 14px;
+  transition: all 0.2s;
+}
+.fullscreen-btn:hover { background: rgba(0,229,255,0.1); color: var(--accent); }
+.fullscreen-btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+.panel-header-right {
+  display: flex; align-items: center; gap: 6px;
+}
+
+/* Intro overlay */
+#intro-overlay {
+  position: fixed; inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  z-index: 1000;
+  transition: opacity 0.6s, visibility 0.6s;
+}
+#intro-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.intro-title {
+  font-size: clamp(28px, 5vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--accent), #7c4dff, #ff6ec7);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.intro-sub {
+  font-size: clamp(13px, 1.5vw, 16px);
+  color: var(--text-dim);
+  margin-bottom: 40px;
+  text-align: center;
+  max-width: 500px;
+  line-height: 1.6;
+}
+
+#start-btn {
+  padding: 14px 48px;
+  border: none;
+  border-radius: 50px;
+  background: linear-gradient(135deg, var(--accent), #7c4dff);
+  color: #000;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.3s;
+  box-shadow: 0 4px 24px rgba(0,229,255,0.3), 0 0 60px rgba(0,229,255,0.1);
+}
+#start-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 32px rgba(0,229,255,0.45), 0 0 80px rgba(0,229,255,0.15);
+}
+#start-btn:active { transform: translateY(0); }
+
+#start-btn.loading {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+/* Responsive */
+/* Camera Error Overlay */
+#cam-error-overlay {
+  position: absolute; inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 18, 0.92);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  z-index: 10;
+  padding: 16px;
+  text-align: center;
+}
+#cam-error-overlay.hidden { display: none; }
+#cam-error-overlay .cam-error-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+#cam-error-overlay .cam-error-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ef4444;
+  margin-bottom: 6px;
+  letter-spacing: 0.04em;
+}
+#cam-error-overlay .cam-error-msg {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.5;
+  max-width: 220px;
+}
+#cam-error-overlay .cam-error-msg a {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Opening Degree Indicator */
+.opening-meter {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.opening-meter-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e);
+  transition: width 0.08s linear;
+  width: 0%;
+}
+#hud-opening .opening-label {
+  font-size: 10px;
+  color: var(--text-dim);
+  min-width: 52px;
+}
+#hud-opening .opening-meter { flex: 1; }
+#hud-opening .opening-val {
+  font-size: 10px;
+  color: var(--accent);
+  min-width: 30px;
+  text-align: right;
+}
+
+@media (max-width: 768px) {
+  #control-panel { width: 260px; right: 12px; top: 12px; }
+  #webcam-container { width: 200px; bottom: 12px; left: 12px; }
+  #stats-display { top: 12px; left: 12px; }
+}
+
+#model-file-input {
+    display: none;
+}
+
+.control-row {
+  margin-top: 12px;
+}
+
+</style>
+</head>
+<body>
+
+<!-- Intro Overlay -->
+<div id="intro-overlay">
+  <div class="intro-title">Particle Flow</div>
+  <div class="intro-sub">
+    Real-time gesture-controlled 3D particle system.
+    Use your hand to attract, repel, and shape thousands of particles in space.
+  </div>
+  <button type="button" id="start-btn">Initialize System</button>
+</div>
+
+<!-- Three.js Canvas -->
+<canvas id="three-canvas"></canvas>
+
+<!-- Control Panel -->
+<div id="control-panel">
+  <div class="panel-header">
+    <div class="panel-title">Particle Flow</div>
+    <div class="panel-header-right">
+      <button type="button" class="fullscreen-btn" id="fullscreen-btn" title="Fullscreen (F11)">
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+      </button>
+      <button type="button" class="panel-close" id="panel-close-btn">✕</button>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Particle System</div>
+    <div class="control-row">
+      <span class="control-label">Count</span>
+      <span class="control-value" id="count-val">8000</span>
+    </div>
+    <input type="range" id="particle-count" min="500" max="20000" value="8000" step="500" title="Particle Count">
+
+    <div class="control-row">
+      <span class="control-label">Size</span>
+      <span class="control-value" id="size-val">2.0</span>
+    </div>
+    <input type="range" id="particle-size" min="0.5" max="8" value="2.0" step="0.1" title="Particle Size">
+
+    <div class="control-row">
+      <span class="control-label">Speed</span>
+      <span class="control-value" id="speed-val">1.0</span>
+    </div>
+    <input type="range" id="speed" min="0.1" max="5" value="1.0" step="0.1" title="Particle Speed">
+
+    <div class="control-row">
+      <span class="control-label">Particle Color</span>
+    </div>
+    <div class="color-row">
+      <div class="color-group">
+        <span class="color-hex" id="color-hex-primary">#00e5ff</span>
+        <input type="color" id="particle-color" value="#00e5ff" title="Primary Color">
+      </div>
+      <div class="color-group">
+        <span class="color-hex" id="color-hex-secondary">#7c4dff</span>
+        <input type="color" id="particle-color-2" value="#7c4dff" title="Accent Color">
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Post Processing</div>
+    <div class="control-row">
+      <span class="control-label">Bloom Strength</span>
+      <span class="control-value" id="bloom-val">1.5</span>
+    </div>
+    <input type="range" id="bloom-strength" min="0" max="5" value="1.5" step="0.1" title="Bloom Strength">
+
+    <div class="control-row">
+      <span class="control-label">Bloom Radius</span>
+      <span class="control-value" id="radius-val">0.4</span>
+    </div>
+    <input type="range" id="bloom-radius" min="0" max="1" value="0.4" step="0.01" title="Bloom Radius">
+
+    <div class="control-row">
+      <span class="control-label">Bloom Threshold</span>
+      <span class="control-value" id="threshold-val">0.1</span>
+    </div>
+    <input type="range" id="bloom-threshold" min="0" max="1" value="0.1" step="0.01" title="Bloom Threshold">
+
+    <div class="control-row">
+      <span class="control-label">Bloom</span>
+      <div class="toggle-switch active" id="toggle-bloom"></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Display</div>
+    <div class="control-row">
+      <span class="control-label">Auto Rotation</span>
+      <div class="toggle-switch active" id="toggle-auto-rotate"></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Interaction</div>
+    <div class="control-row">
+      <span class="control-label">Attraction Force</span>
+      <span class="control-value" id="force-val">50</span>
+    </div>
+    <input type="range" id="attract-force" min="5" max="200" value="50" step="5" title="Attraction Force">
+
+    <div class="control-row">
+      <span class="control-label">Spring Stiffness</span>
+      <span class="control-value" id="stiffness-val">0.08</span>
+    </div>
+    <input type="range" id="spring-stiffness" min="0.01" max="0.3" value="0.08" step="0.01" title="Spring Stiffness">
+
+    <div class="control-row">
+      <span class="control-label">Damping Ratio</span>
+      <span class="control-value" id="damping-val">0.85</span>
+    </div>
+    <input type="range" id="damping-ratio" min="0.1" max="2.0" value="0.85" step="0.05" title="Damping Ratio">
+
+    <div class="control-row">
+      <span class="control-label">Trail Length</span>
+      <span class="control-value" id="trail-val">0.94</span>
+    </div>
+    <input type="range" id="trail" min="0.8" max="0.99" value="0.94" step="0.01" title="Trail Length">
+
+    <div class="control-row">
+      <span class="control-label">Swirl</span>
+      <div class="toggle-switch active" id="toggle-swirl"></div>
+    </div>
+
+    <div class="control-row">
+      <span class="control-label">Repulsion Mode</span>
+      <div class="toggle-switch" id="toggle-repulse"></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Particle Models</div>
+    <div class="preset-grid">
+      <button type="button" class="preset-btn model-btn" data-model="heart">Heart</button>
+      <button type="button" class="preset-btn model-btn" data-model="rose">Rose</button>
+      <button type="button" class="preset-btn model-btn" data-model="saturn">Saturn</button>
+      <button type="button" class="preset-btn model-btn" data-model="firework">Firework</button>
+    </div>
+    <div class="model-import-row">
+      <button type="button" class="preset-btn import-btn-full" id="import-model-btn">Import JSON Point Cloud</button>
+      <input type="file" id="model-file-input" accept=".json">
+    </div>
+    <div class="control-row model-transition-row">
+      <span class="control-label">Transition Speed</span>
+      <span class="control-value" id="transition-val">2.5s</span>
+    </div>
+    <input type="range" id="transition-speed" min="1" max="4" value="2.5" step="0.1" title="Transition Duration">
+    <div class="control-row model-transition-row">
+      <span class="control-label">Hold Duration</span>
+      <span class="control-value" id="hold-val">2.0s</span>
+    </div>
+    <input type="range" id="hold-duration" min="0.5" max="6" value="2" step="0.1" title="Hold Duration After Convergence">
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Color Presets</div>
+    <div class="preset-grid">
+      <button type="button" class="preset-btn" data-preset="nebula">Nebula</button>
+      <button type="button" class="preset-btn" data-preset="fire">Fire Storm</button>
+      <button type="button" class="preset-btn" data-preset="ice">Ice Crystal</button>
+      <button type="button" class="preset-btn" data-preset="matrix">Matrix</button>
+    </div>
+  </div>
+</div>
+
+<button type="button" id="toggle-panel">☰</button>
+
+<!-- Gesture HUD -->
+<div id="gesture-hud">
+  <div class="hud-badge" id="hud-camera">
+    <div class="icon red" id="cam-dot"></div>
+    <span id="cam-status">Camera Off</span>
+  </div>
+  <div class="hud-badge" id="hud-hand">
+    <div class="icon red" id="hand-dot"></div>
+    <span id="hand-status">No Hand</span>
+  </div>
+  <div class="hud-badge" id="hud-gesture">
+    <div class="icon red" id="gesture-dot"></div>
+    <span id="gesture-status">Idle</span>
+  </div>
+  <div class="hud-badge" id="hud-opening">
+    <span class="opening-label">Opening</span>
+    <div class="opening-meter">
+      <div class="opening-meter-fill"></div>
+    </div>
+    <span class="opening-val" id="opening-val">0%</span>
+  </div>
+</div>
+
+<!-- Stats -->
+<div id="stats-display">
+  <div class="stats-row">
+    FPS: <span id="fps-val">0</span>
+    <span class="stats-sep">|</span>
+    Particles: <span id="particle-count-display">8000</span>
+  </div>
+  <div class="stats-gesture">
+    <div class="gesture-dot neutral" id="gesture-state-dot"></div>
+    <span class="gesture-label" id="gesture-state-label">Neutral</span>
+  </div>
+</div>
+
+<!-- Webcam -->
+<div id="webcam-container">
+  <div class="cam-header">
+    <span>Hand Tracking</span>
+    <div class="dot off" id="cam-live-dot"></div>
+  </div>
+  <div id="webcam-wrapper">
+    <video id="webcam-video"></video>
+    <canvas id="hand-canvas"></canvas>
+  </div>
+  <div id="cam-error-overlay" class="hidden">
+    <div class="cam-error-icon">📷</div>
+    <div class="cam-error-title">Camera Access Required</div>
+    <div class="cam-error-msg">
+      Please allow camera access in your browser settings to enable gesture control.
+      <a id="cam-retry-link">Click to retry</a>
+    </div>
+  </div>
+</div>
+
+<!-- Three.js ES Module -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/* ─────────────────────────── CONFIG ─────────────────────────── */
+const CONFIG = {
+  particleCount: 5000,
+  particleSize: 2.0,
+  speed: 1.0,
+  particleColor: '#00e5ff',
+  particleColor2: '#7c4dff',
+  bloomStrength: 1.5,
+  bloomRadius: 0.4,
+  bloomThreshold: 0.1,
+  attractForce: 50,
+  springStiffness: 0.08,
+  dampingRatio: 0.85,
+  trail: 0.94,
+  swirl: true,
+  repulse: false,
+  bloomEnabled: true,
+  autoRotate: true,
+};
+
+/* ─────────────────────────── THREE.JS SETUP ─────────────────────────── */
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020208);
+scene.fog = new THREE.FogExp2(0x020208, 0.0005);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+camera.position.set(0, 0, 300);
+
+/* ─── Grid helper (subtle) ─── */
+const gridHelper = new THREE.GridHelper(600, 60, 0x0a0a22, 0x060612);
+gridHelper.position.y = -150;
+scene.add(gridHelper);
+
+/* ─── Cosmic starry sky background ─── */
+let starUniforms;
+(function createStarfield() {
+  const starCount = 4000;
+  const starGeo = new THREE.BufferGeometry();
+  const starPos = new Float32Array(starCount * 3);
+  const starSizes = new Float32Array(starCount);
+  const starPhases = new Float32Array(starCount); // for twinkling
+
+  for (let i = 0; i < starCount; i++) {
+    // Distribute on a large sphere shell
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 700 + Math.random() * 300; // 700-1000 units away
+    starPos[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    starPos[i * 3 + 2] = r * Math.cos(phi);
+    starSizes[i] = 0.5 + Math.random() * 2.5;
+    starPhases[i] = Math.random() * Math.PI * 2;
+  }
+
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+  starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhases, 1));
+
+  starUniforms = { uTime: { value: 0 } };
+  const starMat = new THREE.ShaderMaterial({
+    uniforms: starUniforms,
+    vertexShader: `
+      attribute float aSize;
+      attribute float aPhase;
+      varying float vBright;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * (300.0 / -mv.z);
+        gl_Position = projectionMatrix * mv;
+        // Twinkle: gentle brightness oscillation
+        float twinkle = sin(uTime * (1.5 + aPhase) + aPhase * 6.283) * 0.3 + 0.7;
+        vBright = twinkle;
+      }
+    `,
+    fragmentShader: `
+      varying float vBright;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float alpha = smoothstep(1.0, 0.2, d) * vBright;
+        vec3 color = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.95, 0.85), vBright * 0.3);
+        gl_FragColor = vec4(color * vBright, alpha * 0.85);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const starField = new THREE.Points(starGeo, starMat);
+  starField.renderOrder = -1;
+  scene.add(starField);
+})();
+
+/* ─── Post-processing (half resolution for performance) ─── */
+const halfW = Math.floor(window.innerWidth / 2);
+const halfH = Math.floor(window.innerHeight / 2);
+const composer = new EffectComposer(renderer);
+composer.setSize(halfW, halfH);
+composer.addPass(new RenderPass(scene, camera));
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(halfW, halfH),
+  CONFIG.bloomStrength,
+  CONFIG.bloomRadius,
+  CONFIG.bloomThreshold
+);
+composer.addPass(bloomPass);
+
+/* ─── Particle texture (dynamic, color-aware) ─── */
+const _texCanvas = document.createElement('canvas');
+_texCanvas.width = _texCanvas.height = 256;
+const _texCtx = _texCanvas.getContext('2d');
+
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return { r, g, b };
+}
+
+function createParticleTexture(hexColor) {
+  const size = 256;
+  const ctx = _texCtx;
+  ctx.clearRect(0, 0, size, size);
+  const half = size / 2;
+  const { r, g, b } = hexToRgb(hexColor);
+  const br = Math.min(255, r + 120), bg = Math.min(255, g + 120), bb = Math.min(255, b + 120);
+  const dr = Math.floor(r * 0.5), dg = Math.floor(g * 0.5), db = Math.floor(b * 0.5);
+
+  // Multi-stop radial gradient matching generate_canvas.py draw_radial_dot:
+  // white core → bright color → color → dim → transparent (quadratic falloff)
+  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half);
+  gradient.addColorStop(0.00, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.05, 'rgba(255,255,255,0.98)');
+  gradient.addColorStop(0.15, 'rgba(255,255,255,0.95)');
+  gradient.addColorStop(0.25, `rgba(${br},${bg},${bb},0.70)`);
+  gradient.addColorStop(0.35, `rgba(${br},${bg},${bb},0.60)`);
+  gradient.addColorStop(0.50, `rgba(${r},${g},${b},0.42)`);
+  gradient.addColorStop(0.65, `rgba(${r},${g},${b},0.32)`);
+  gradient.addColorStop(0.80, `rgba(${dr},${dg},${db},0.12)`);
+  gradient.addColorStop(0.90, `rgba(${dr},${dg},${db},0.05)`);
+  gradient.addColorStop(1.00, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(_texCanvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+const particleTexture = createParticleTexture(CONFIG.particleColor);
+
+function updateParticleTexture() {
+  const newTex = createParticleTexture(CONFIG.particleColor);
+  uniforms.uTexture.value.dispose();
+  uniforms.uTexture.value = newTex;
+}
+
+/* ─── Shaders ─── */
+const vertexShader = `
+  uniform float uTime;
+  uniform float uSize;
+  uniform vec3 uAttractor;
+
+  attribute float aLife;
+  attribute float aSeed;
+
+  varying float vLife;
+  varying float vSeed;
+  varying float vDistToAttractor;
+
+  void main() {
+    // Physics already computed on CPU — just use position directly
+    vec3 toAttractor = uAttractor - position;
+    float distSq = dot(toAttractor, toAttractor);
+    float distNorm = clamp(sqrt(distSq) / 300.0, 0.0, 1.0);
+    vDistToAttractor = distNorm;
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+
+    // Size attenuation
+    float sizeScale = uSize * (1.0 - distNorm * 0.5);
+    sizeScale *= mix(0.5, 1.5, sin(uTime * 2.0 + aSeed * 6.283) * 0.5 + 0.5);
+    gl_PointSize = sizeScale * (300.0 / -gl_Position.z);
+
+    vLife = aLife;
+    vSeed = aSeed;
+  }
+`;
+
+const fragmentShader = `
+  uniform vec3 uColor;
+  uniform vec3 uColor2;
+  uniform float uTime;
+  uniform sampler2D uTexture;
+
+  varying float vLife;
+  varying float vSeed;
+  varying float vDistToAttractor;
+
+  void main() {
+    vec4 texColor = texture2D(uTexture, gl_PointCoord);
+    if (texColor.a < 0.01) discard;
+
+    // Blend between primary and secondary color based on seed + life
+    float blend = sin(vSeed * 6.283 + uTime * 0.4) * 0.5 + 0.5;
+    vec3 color = mix(uColor, uColor2, blend * 0.35);
+
+    // Subtle hue variation for organic feel
+    float hueShift = sin(vSeed * 12.566 + uTime * 0.3) * 0.08;
+    color += vec3(hueShift, hueShift * 0.6, -hueShift);
+
+    // Glow enhancement near attractor — matching canvas.py additive blending
+    float glow = 1.0 - vDistToAttractor;
+    glow = pow(glow, 2.5);
+    vec3 glowColor = mix(uColor, vec3(1.0), 0.35) * 0.8;
+    color += glowColor * glow;
+
+    // Brightness clamped to prevent over-saturation
+    color = min(color, vec3(1.6));
+
+    // Distance-based alpha falloff (quadratic, matching canvas.py)
+    float distFade = 1.0 - vDistToAttractor * 0.4;
+    distFade = clamp(distFade, 0.5, 1.0);
+
+    // Life-based brightness falloff
+    float lifeBright = 0.6 + vLife * 0.4;
+    color *= lifeBright;
+
+    // Alpha from life, modulated by distance
+    float alpha = texColor.a * (0.5 + vLife * 0.5) * distFade;
+
+    gl_FragColor = vec4(color, alpha);
+  }
+`;
+
+/* ─── Buffer Attributes ─── */
+function createParticleAttributes(count) {
+  const positions = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+  const lifes = new Float32Array(count);
+  const seeds = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    // Distribute in a sphere
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = Math.pow(Math.random(), 0.5) * 250;
+    positions[i3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i3 + 2] = r * Math.cos(phi);
+
+    velocities[i3] = (Math.random() - 0.5) * 2;
+    velocities[i3 + 1] = (Math.random() - 0.5) * 2;
+    velocities[i3 + 2] = (Math.random() - 0.5) * 2;
+
+    lifes[i] = Math.random();
+    seeds[i] = Math.random();
+  }
+
+  return { positions, velocities, lifes, seeds };
+}
+
+/* ─── Uniforms ─── */
+const particleColor = new THREE.Color(CONFIG.particleColor);
+const particleColor2 = new THREE.Color(CONFIG.particleColor2);
+const uniforms = {
+  uTime: { value: 0 },
+  uSize: { value: CONFIG.particleSize },
+  uAttractor: { value: new THREE.Vector3(0, 0, 0) },
+  uAttractForce: { value: CONFIG.attractForce },
+  uSpringStiffness: { value: CONFIG.springStiffness },
+  uDampingRatio: { value: CONFIG.dampingRatio },
+  uTrail: { value: CONFIG.trail },
+  uSwirl: { value: CONFIG.swirl ? 1.0 : 0.0 },
+  uRepulse: { value: CONFIG.repulse ? 1.0 : 0.0 },
+  uSpeed: { value: CONFIG.speed },
+  uColor: { value: particleColor },
+  uColor2: { value: particleColor2 },
+  uTexture: { value: particleTexture },
+};
+
+// Smooth color transition targets
+const targetColor = particleColor.clone();
+const targetColor2 = particleColor2.clone();
+
+/* ─── Particle Mesh ─── */
+let particleMesh;
+let posBuffer, velBuffer, lifeBuffer, seedBuffer;
+
+function createParticleSystem(count) {
+  if (particleMesh) {
+    particleMesh.geometry.dispose();
+    scene.remove(particleMesh);
+  }
+
+  const data = createParticleAttributes(count);
+  const geometry = new THREE.BufferGeometry();
+  posBuffer = new THREE.BufferAttribute(data.positions, 3);
+  velBuffer = new THREE.BufferAttribute(data.velocities, 3);
+  lifeBuffer = new THREE.BufferAttribute(data.lifes, 1);
+  seedBuffer = new THREE.BufferAttribute(data.seeds, 1);
+
+  posBuffer.setUsage(THREE.DynamicDrawUsage);
+  velBuffer.setUsage(THREE.DynamicDrawUsage);
+
+  geometry.setAttribute('position', posBuffer);
+  geometry.setAttribute('aVelocity', velBuffer);
+  geometry.setAttribute('aLife', lifeBuffer);
+  geometry.setAttribute('aSeed', seedBuffer);
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  particleMesh = new THREE.Points(geometry, material);
+  scene.add(particleMesh);
+  document.getElementById('particle-count-display').textContent = count.toLocaleString();
+}
+
+createParticleSystem(CONFIG.particleCount);
+
+/* ─── CPU-side particle update (for attractor physics) ─── */
+
+function updateParticles(dt) {
+  if (!posBuffer) return;
+  const pos = posBuffer.array;
+  const vel = velBuffer.array;
+  const count = pos.length / 3;
+
+  const ax = uniforms.uAttractor.value.x;
+  const ay = uniforms.uAttractor.value.y;
+  const az = uniforms.uAttractor.value.z;
+  const forceMag = uniforms.uAttractForce.value;
+  const stiffness = uniforms.uSpringStiffness.value;
+  const damping2 = CONFIG.dampingRatio * 2;
+  const trail = uniforms.uTrail.value;
+  const swirl = uniforms.uSwirl.value > 0.5;
+  const dir = uniforms.uRepulse.value > 0.5 ? -1 : 1;
+  const speed = uniforms.uSpeed.value;
+  const posScale = speed * 0.6;
+  const maxV = 8 * speed;
+  const maxV2 = maxV * maxV;
+  const bound2 = 160000; // 400*400
+
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
+    const vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
+
+    // Displacement from attractor
+    const dx = ax - px;
+    const dy = ay - py;
+    const dz = az - pz;
+    const dist2 = dx * dx + dy * dy + dz * dz;
+    const dist = Math.sqrt(dist2) + 0.01;
+    const distNorm = dist * 0.003333; // / 300
+
+    // Position-dependent stiffness: stronger near attractor
+    const k = stiffness * forceMag * (1 + 2 / (distNorm + 0.2));
+
+    // Spring-damper: F = k*x - c*v
+    let fx = (dx * k - vx * damping2) * dir;
+    let fy = (dy * k - vy * damping2) * dir;
+    let fz = (dz * k - vz * damping2) * dir;
+
+    // Swirl: cross(displacement, up) = (-dz, 0, dx)
+    if (swirl) {
+      const sx = -dz;
+      const sz = dx;
+      const tLen2 = sx * sx + sz * sz + 0.000001;
+      const swirlStr = k * 0.4 / Math.sqrt(tLen2);
+      fx += sx * swirlStr;
+      fz += sz * swirlStr;
+    }
+
+    // Integrate velocity and apply trail damping
+    let nvx = (vx + fx * dt) * trail;
+    let nvy = (vy + fy * dt) * trail;
+    let nvz = (vz + fz * dt) * trail;
+
+    // Speed clamp (squared comparison to avoid sqrt)
+    const vLen2 = nvx * nvx + nvy * nvy + nvz * nvz;
+    if (vLen2 > maxV2) {
+      const s = maxV / Math.sqrt(vLen2);
+      nvx *= s;
+      nvy *= s;
+      nvz *= s;
+    }
+    vel[i3] = nvx;
+    vel[i3 + 1] = nvy;
+    vel[i3 + 2] = nvz;
+
+    // Integrate position
+    const npx = px + nvx * posScale;
+    const npy = py + nvy * posScale;
+    const npz = pz + nvz * posScale;
+
+    // Boundary wrap (squared comparison)
+    const pLen2 = npx * npx + npy * npy + npz * npz;
+    if (pLen2 > bound2) {
+      const s = -320 / Math.sqrt(pLen2);
+      pos[i3]     = npx * s;
+      pos[i3 + 1] = npy * s;
+      pos[i3 + 2] = npz * s;
+      vel[i3]     *= 0.3;
+      vel[i3 + 1] *= 0.3;
+      vel[i3 + 2] *= 0.3;
+    } else {
+      pos[i3]     = npx;
+      pos[i3 + 1] = npy;
+      pos[i3 + 2] = npz;
+    }
+  }
+
+  posBuffer.needsUpdate = true;
+  velBuffer.needsUpdate = true;
+}
+
+/* ─────────────────────────── MEDIAPIPE HANDS ─────────────────────────── */
+const videoEl = document.getElementById('webcam-video');
+const handCanvas = document.getElementById('hand-canvas');
+const handCtx = handCanvas.getContext('2d');
+
+const handState = {
+  detected: false,
+  indexTip: { x: 0.5, y: 0.5 },
+  pinchDist: 1,
+  openness: 1,
+  palmAngle: 0,
+  openingDegree: 1,      // Normalized 0 (fist/pinch) → 1 (open palm)
+  smoothedDegree: 1,      // Lerp-smoothed for transitions
+  disperseFactor: 0,      // 0-1, controls dispersion vs aggregation
+  smoothedDisperse: 0,    // Lerp-smoothed disperse factor
+  fingerCount: 0,         // Number of extended fingers (0-5)
+  gesture: 'none',        // Current stable gesture name
+  rawGesture: 'none',     // Raw gesture before stability filter
+  gestureHistory: [],      // Ring buffer for gesture stability
+  gestureStableFrames: 0, // How many frames the raw gesture has been stable
+  previousGesture: 'none',  // Track previous gesture for change detection
+  smoothedRepulse: 0,       // Smoothed repulse value for transitions
+};
+
+// Gesture → Pattern mapping
+const GESTURE_PATTERNS = {
+  fist:  'rose',     // Closed fist → rose flower pattern (aggregation)
+  point: 'saturn',   // Pointing → saturn pattern
+  peace: 'firework', // Peace sign → firework pattern
+  open:  'heart',    // Open palm → heart pattern (expansion)
+};
+let currentPattern = null;
+
+// Gesture stability: require N consecutive frames of the same gesture before switching
+const GESTURE_STABILITY_THRESHOLD = 4;
+const GESTURE_HISTORY_SIZE = 8;
+
+// Calibration: raw thumb-index distance boundaries (tuned for MediaPipe normalized coords)
+const PINCH_DIST_MIN = 0.025;  // Tight pinch / fist
+const PINCH_DIST_MAX = 0.20;   // Fully open hand
+const OPENING_THRESHOLD_LOW = 0.3;
+const OPENING_THRESHOLD_HIGH = 0.7;
+
+// Detection plane for mapping 2D hand to 3D
+const raycaster = new THREE.Raycaster();
+const detectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const ndcMouse = new THREE.Vector2();
+const _handTarget = new THREE.Vector3(); // pre-allocated, reused every frame
+
+function mapHandTo3D(landmarks) {
+  const indexTip = landmarks[8];
+  ndcMouse.set(-(indexTip.x * 2 - 1), -(indexTip.y * 2 - 1));
+  raycaster.setFromCamera(ndcMouse, camera);
+  raycaster.ray.intersectPlane(detectionPlane, _handTarget);
+  return _handTarget;
+}
+
+function calcPinchDist(landmarks) {
+  // Thumb tip = 4, Index tip = 8
+  const thumb = landmarks[4];
+  const index = landmarks[8];
+  const dx = thumb.x - index.x;
+  const dy = thumb.y - index.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function calcOpeningDegree(pinchDist) {
+  // Map raw pinch distance to normalized 0-1 range
+  // 0 = fist/pinch, 1 = fully open palm
+  const raw = (pinchDist - PINCH_DIST_MIN) / (PINCH_DIST_MAX - PINCH_DIST_MIN);
+  return THREE.MathUtils.clamp(raw, 0, 1);
+}
+
+function mapDegreeToDisperse(degree) {
+  // ≥ 0.7 → full dispersion (1.0), ≤ 0.3 → full aggregation (0.0)
+  // Intermediate: smooth lerp
+  if (degree >= OPENING_THRESHOLD_HIGH) return 1.0;
+  if (degree <= OPENING_THRESHOLD_LOW) return 0.0;
+  const t = (degree - OPENING_THRESHOLD_LOW) / (OPENING_THRESHOLD_HIGH - OPENING_THRESHOLD_LOW);
+  // Smoothstep for buttery transitions
+  return t * t * (3 - 2 * t);
+}
+
+function calcOpenness(landmarks) {
+  // Average distance of fingertips to wrist
+  const wrist = landmarks[0];
+  const tips = [4, 8, 12, 16, 20];
+  let totalDist = 0;
+  for (const t of tips) {
+    const dx = landmarks[t].x - wrist.x;
+    const dy = landmarks[t].y - wrist.y;
+    totalDist += Math.sqrt(dx * dx + dy * dy);
+  }
+  return Math.min(totalDist / 0.7, 1.0);
+}
+
+function calcPalmAngle(landmarks) {
+  const wrist = landmarks[0];
+  const middle = landmarks[9];
+  return Math.atan2(middle.y - wrist.y, middle.x - wrist.x);
+}
+
+function calcFingerCount(landmarks) {
+  // Finger tip indices: thumb=4, index=8, middle=12, ring=16, pinky=20
+  // Finger PIP (proximal interphalangeal) joints: index=6, middle=10, ring=14, pinky=18
+  // Thumb IP joint: 3, thumb MCP: 2
+  let count = 0;
+
+  // Thumb: compare tip x vs IP joint x (depends on hand orientation)
+  // Use a simpler check: thumb tip vs index MCP (landmark 5) distance
+  const thumbTip = landmarks[4];
+  const indexMCP = landmarks[5];
+  const thumbDist = Math.sqrt((thumbTip.x - indexMCP.x) ** 2 + (thumbTip.y - indexMCP.y) ** 2);
+  if (thumbDist > 0.06) count++;
+
+  // Other 4 fingers: tip y < PIP y means extended (MediaPipe y increases downward)
+  const fingerTips = [8, 12, 16, 20];
+  const fingerPIPs = [6, 10, 14, 18];
+  for (let i = 0; i < 4; i++) {
+    if (landmarks[fingerTips[i]].y < landmarks[fingerPIPs[i]].y) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
+function classifyGesture(fingerCount, openingDegree) {
+  // Map finger count + opening degree to distinct gesture names
+  if (fingerCount <= 0 || openingDegree <= 0.15) return 'fist';
+  if (fingerCount === 1) return 'point';
+  if (fingerCount === 2) return 'peace';
+  if (fingerCount === 3) return 'three';
+  if (fingerCount >= 4) return 'open';
+  return 'partial';
+}
+
+function stabilizeGesture(rawGesture) {
+  // Add to history ring buffer
+  handState.gestureHistory.push(rawGesture);
+  if (handState.gestureHistory.length > GESTURE_HISTORY_SIZE) {
+    handState.gestureHistory.shift();
+  }
+
+  // Count occurrences of each gesture in history
+  const counts = {};
+  for (const g of handState.gestureHistory) {
+    counts[g] = (counts[g] || 0) + 1;
+  }
+
+  // Find the most frequent gesture
+  let maxCount = 0;
+  let dominant = rawGesture;
+  for (const [g, c] of Object.entries(counts)) {
+    if (c > maxCount) {
+      maxCount = c;
+      dominant = g;
+    }
+  }
+
+  // Only switch if the dominant gesture appears enough times (majority of recent history)
+  const threshold = Math.ceil(GESTURE_HISTORY_SIZE * 0.6);
+  if (maxCount >= threshold) {
+    if (dominant !== handState.gesture) {
+      // Gesture is switching — require it to be the raw gesture for enough consecutive frames
+      if (rawGesture === dominant) {
+        handState.gestureStableFrames++;
+      } else {
+        handState.gestureStableFrames = 0;
+      }
+      if (handState.gestureStableFrames >= GESTURE_STABILITY_THRESHOLD) {
+        handState.gesture = dominant;
+        handState.gestureStableFrames = 0;
+      }
+    } else {
+      handState.gestureStableFrames = 0;
+    }
+  }
+
+  return handState.gesture;
+}
+
+function drawHandLandmarks(landmarks) {
+  const w = handCanvas.width;
+  const h = handCanvas.height;
+  handCtx.clearRect(0, 0, w, h);
+
+  if (!landmarks) return;
+
+  // Connections
+  const connections = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],
+    [0,17]
+  ];
+
+  handCtx.strokeStyle = 'rgba(0, 229, 255, 0.6)';
+  handCtx.lineWidth = 2;
+  for (const [a, b] of connections) {
+    handCtx.beginPath();
+    handCtx.moveTo(landmarks[a].x * w, landmarks[a].y * h);
+    handCtx.lineTo(landmarks[b].x * w, landmarks[b].y * h);
+    handCtx.stroke();
+  }
+
+  // Landmarks
+  for (let i = 0; i < landmarks.length; i++) {
+    const lm = landmarks[i];
+    const x = lm.x * w;
+    const y = lm.y * h;
+    const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+
+    handCtx.beginPath();
+    handCtx.arc(x, y, isTip ? 5 : 3, 0, Math.PI * 2);
+    handCtx.fillStyle = isTip ? '#00e5ff' : 'rgba(0, 229, 255, 0.8)';
+    handCtx.fill();
+
+    if (isTip) {
+      handCtx.beginPath();
+      handCtx.arc(x, y, 8, 0, Math.PI * 2);
+      handCtx.strokeStyle = 'rgba(0, 229, 255, 0.3)';
+      handCtx.lineWidth = 1.5;
+      handCtx.stroke();
+    }
+  }
+
+  // Pinch line (thumb tip to index tip)
+  const thumb = landmarks[4];
+  const index = landmarks[8];
+  handCtx.beginPath();
+  handCtx.moveTo(thumb.x * w, thumb.y * h);
+  handCtx.lineTo(index.x * w, index.y * h);
+  handCtx.strokeStyle = 'rgba(255, 200, 0, 0.5)';
+  handCtx.lineWidth = 1.5;
+  handCtx.setLineDash([4, 4]);
+  handCtx.stroke();
+  handCtx.setLineDash([]);
+}
+
+const _meterFill = document.querySelector('.opening-meter-fill');
+const _meterVal = document.getElementById('opening-val');
+function updateOpeningMeter(degree) {
+  if (_meterFill) _meterFill.style.width = `${degree * 100}%`;
+  if (_meterVal) _meterVal.textContent = `${Math.round(degree * 100)}%`;
+}
+
+let handsModule = null;
+
+async function initMediaPipe() {
+  // Load MediaPipe Hands via script tag
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+
+  // Load camera utils
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+
+  const hands = new window.Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+  });
+
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 0,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.5,
+  });
+
+  hands.onResults((results) => {
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      const landmarks = results.multiHandLandmarks[0];
+      handState.detected = true;
+      handState.indexTip.x = landmarks[8].x;
+      handState.indexTip.y = landmarks[8].y;
+      handState.pinchDist = calcPinchDist(landmarks);
+      handState.openness = calcOpenness(landmarks);
+      handState.palmAngle = calcPalmAngle(landmarks);
+      handState.openingDegree = calcOpeningDegree(handState.pinchDist);
+      handState.fingerCount = calcFingerCount(landmarks);
+
+      // Classify and stabilize gesture
+      const rawGesture = classifyGesture(handState.fingerCount, handState.openingDegree);
+      handState.rawGesture = rawGesture;
+      stabilizeGesture(rawGesture);
+
+      // Detect gesture change and trigger pattern transition
+      if (handState.gesture !== handState.previousGesture) {
+        handState.previousGesture = handState.gesture;
+        const targetModel = GESTURE_PATTERNS[handState.gesture];
+        if (targetModel && targetModel !== currentPattern) {
+          currentPattern = targetModel;
+          switchModel(targetModel);
+        }
+      }
+
+      const pos3D = mapHandTo3D(landmarks);
+      uniforms.uAttractor.value.copy(pos3D);
+
+      drawHandLandmarks(landmarks);
+
+      // Update HUD with stable gesture name
+      setHudState('hand', true, 'Hand Detected');
+      const gestureNames = {
+        fist: 'Fist', point: 'Point', peace: 'Peace',
+        three: 'Three', open: 'Open Palm', partial: 'Partial'
+      };
+      const displayName = gestureNames[handState.gesture] || 'Partial';
+      setHudState('gesture', true, `${displayName} (${handState.fingerCount}f)`);
+      updateOpeningMeter(handState.openingDegree);
+    } else {
+      handState.detected = false;
+      handState.fingerCount = 0;
+      handState.gesture = 'none';
+      handState.previousGesture = 'none';
+      handState.gestureHistory = [];
+      handState.gestureStableFrames = 0;
+      drawHandLandmarks(null);
+      setHudState('hand', false, 'No Hand');
+      setHudState('gesture', false, 'Idle');
+      updateOpeningMeter(0);
+    }
+  });
+
+  handsModule = hands;
+
+  // Start camera
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: 'user' }
+    });
+  } catch (err) {
+    showCameraError(err);
+    throw err;
+  }
+  videoEl.srcObject = stream;
+  try {
+    await videoEl.play();
+  } catch (err) {
+    showCameraError(err);
+    throw err;
+  }
+
+  handCanvas.width = 640;
+  handCanvas.height = 480;
+
+  setHudState('camera', true, 'Camera Active');
+  const camDot = document.getElementById('cam-live-dot');
+  camDot.classList.remove('off');
+  camDot.classList.add('live');
+
+  // MediaPipe camera loop (throttled: skip every other frame)
+  let mpFrameSkip = 0;
+  const mpCamera = new window.Camera(videoEl, {
+    onFrame: async () => {
+      if (handsModule && ++mpFrameSkip % 2 === 0) {
+        await handsModule.send({ image: videoEl });
+      }
+    },
+    width: 640,
+    height: 480,
+  });
+  mpCamera.start();
+}
+
+function setHudState(id, active, text) {
+  const dot = document.getElementById(`${id === 'camera' ? 'cam' : id === 'hand' ? 'hand' : 'gesture'}-dot`);
+  const label = document.getElementById(`${id === 'camera' ? 'cam' : id === 'hand' ? 'hand' : 'gesture'}-status`);
+  dot.className = `icon ${active ? 'green' : 'red'}`;
+  label.textContent = text;
+}
+
+function showCameraError(err) {
+  const overlay = document.getElementById('cam-error-overlay');
+  const title = overlay.querySelector('.cam-error-title');
+  const msg = overlay.querySelector('.cam-error-msg');
+
+  if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+    title.textContent = 'Camera Access Denied';
+    msg.innerHTML = 'Please allow camera access in your browser address bar or settings, then <a id="cam-retry-link">click to retry</a>.';
+  } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+    title.textContent = 'No Camera Found';
+    msg.innerHTML = 'No camera device was detected. Please connect a webcam and <a id="cam-retry-link">click to retry</a>.';
+  } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+    title.textContent = 'Camera In Use';
+    msg.innerHTML = 'Your camera may be used by another application. Please close it and <a id="cam-retry-link">click to retry</a>.';
+  } else {
+    title.textContent = 'Camera Error';
+    msg.innerHTML = `Could not access camera: ${err.message || 'Unknown error'}. <a id="cam-retry-link">Click to retry</a>.`;
+  }
+
+  overlay.classList.remove('hidden');
+  setHudState('camera', false, 'Camera Failed');
+
+  // Bind retry link
+  const retryLink = document.getElementById('cam-retry-link');
+  if (retryLink) {
+    retryLink.onclick = async () => {
+      overlay.classList.add('hidden');
+      setHudState('camera', false, 'Retrying...');
+      try {
+        await initMediaPipe();
+      } catch (retryErr) {
+        // showCameraError already called inside initMediaPipe
+      }
+    };
+  }
+}
+
+/* ─────────────────────────── UI CONTROLS ─────────────────────────── */
+function bindSlider(id, configKey, displayId, format) {
+  const slider = document.getElementById(id);
+  const display = document.getElementById(displayId);
+  slider.addEventListener('input', () => {
+    const val = parseFloat(slider.value);
+    CONFIG[configKey] = val;
+    display.textContent = format ? format(val) : val;
+    applyConfig(configKey);
+  });
+}
+
+function applyConfig(key) {
+  switch (key) {
+    case 'particleCount':
+      createParticleSystem(CONFIG.particleCount);
+      break;
+    case 'particleSize':
+      uniforms.uSize.value = CONFIG.particleSize;
+      break;
+    case 'speed':
+      uniforms.uSpeed.value = CONFIG.speed;
+      break;
+    case 'particleColor':
+      targetColor.set(CONFIG.particleColor);
+      updateParticleTexture();
+      break;
+    case 'particleColor2':
+      targetColor2.set(CONFIG.particleColor2);
+      break;
+    case 'bloomStrength':
+      bloomPass.strength = CONFIG.bloomEnabled ? CONFIG.bloomStrength : 0;
+      break;
+    case 'bloomRadius':
+      bloomPass.radius = CONFIG.bloomRadius;
+      break;
+    case 'bloomThreshold':
+      bloomPass.threshold = CONFIG.bloomThreshold;
+      break;
+    case 'attractForce':
+      uniforms.uAttractForce.value = CONFIG.attractForce;
+      break;
+    case 'springStiffness':
+      uniforms.uSpringStiffness.value = CONFIG.springStiffness;
+      break;
+    case 'dampingRatio':
+      uniforms.uDampingRatio.value = CONFIG.dampingRatio;
+      break;
+    case 'trail':
+      uniforms.uTrail.value = CONFIG.trail;
+      break;
+    case 'swirl':
+      uniforms.uSwirl.value = CONFIG.swirl ? 1.0 : 0.0;
+      break;
+    case 'repulse':
+      uniforms.uRepulse.value = CONFIG.repulse ? 1.0 : 0.0;
+      break;
+    case 'bloomEnabled':
+      bloomPass.strength = CONFIG.bloomEnabled ? CONFIG.bloomStrength : 0;
+      break;
+    case 'autoRotate':
+      break;
+  }
+}
+
+bindSlider('particle-count', 'particleCount', 'count-val', v => v.toLocaleString());
+bindSlider('particle-size', 'particleSize', 'size-val');
+bindSlider('speed', 'speed', 'speed-val');
+bindSlider('bloom-strength', 'bloomStrength', 'bloom-val');
+bindSlider('bloom-radius', 'bloomRadius', 'radius-val');
+bindSlider('bloom-threshold', 'bloomThreshold', 'threshold-val');
+bindSlider('attract-force', 'attractForce', 'force-val');
+bindSlider('spring-stiffness', 'springStiffness', 'stiffness-val');
+bindSlider('damping-ratio', 'dampingRatio', 'damping-val');
+bindSlider('trail', 'trail', 'trail-val');
+
+document.getElementById('particle-color').addEventListener('input', (e) => {
+  CONFIG.particleColor = e.target.value;
+  document.getElementById('color-hex-primary').textContent = e.target.value;
+  applyConfig('particleColor');
+});
+
+document.getElementById('particle-color-2').addEventListener('input', (e) => {
+  CONFIG.particleColor2 = e.target.value;
+  document.getElementById('color-hex-secondary').textContent = e.target.value;
+  applyConfig('particleColor2');
+});
+
+// Toggles
+function bindToggle(id, configKey) {
+  const el = document.getElementById(id);
+  el.addEventListener('click', () => {
+    CONFIG[configKey] = !CONFIG[configKey];
+    el.classList.toggle('active', CONFIG[configKey]);
+    applyConfig(configKey);
+  });
+}
+bindToggle('toggle-swirl', 'swirl');
+bindToggle('toggle-repulse', 'repulse');
+
+// Bloom toggle
+document.getElementById('toggle-bloom').addEventListener('click', function() {
+  CONFIG.bloomEnabled = !CONFIG.bloomEnabled;
+  this.classList.toggle('active', CONFIG.bloomEnabled);
+  bloomPass.strength = CONFIG.bloomEnabled ? CONFIG.bloomStrength : 0;
+});
+
+// Auto-rotation toggle
+document.getElementById('toggle-auto-rotate').addEventListener('click', function() {
+  CONFIG.autoRotate = !CONFIG.autoRotate;
+  this.classList.toggle('active', CONFIG.autoRotate);
+});
+
+// Fullscreen
+document.getElementById('fullscreen-btn').addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+});
+
+// F11 shortcut
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'F11') {
+    e.preventDefault();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+});
+
+// Update fullscreen button icon on state change
+document.addEventListener('fullscreenchange', () => {
+  const btn = document.getElementById('fullscreen-btn');
+  if (document.fullscreenElement) {
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>';
+    btn.title = 'Exit Fullscreen (F11)';
+  } else {
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>';
+    btn.title = 'Fullscreen (F11)';
+  }
+});
+
+// Presets
+const presets = {
+  nebula: { particleColor: '#7c4dff', particleColor2: '#448aff', bloomStrength: 2.0, bloomRadius: 0.6, speed: 0.8, trail: 0.96, attractForce: 40, swirl: true, repulse: false },
+  fire: { particleColor: '#ff6b35', particleColor2: '#ff1744', bloomStrength: 2.5, bloomRadius: 0.5, speed: 2.0, trail: 0.90, attractForce: 80, swirl: true, repulse: false },
+  ice: { particleColor: '#00e5ff', particleColor2: '#80d8ff', bloomStrength: 1.2, bloomRadius: 0.3, speed: 0.5, trail: 0.97, attractForce: 30, swirl: false, repulse: false },
+  matrix: { particleColor: '#22c55e', particleColor2: '#76ff03', bloomStrength: 1.8, bloomRadius: 0.4, speed: 1.5, trail: 0.92, attractForce: 60, swirl: true, repulse: false },
+};
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = presets[btn.dataset.preset];
+    if (!preset) return;
+    Object.assign(CONFIG, preset);
+
+    // Update UI
+    document.getElementById('particle-color').value = CONFIG.particleColor;
+    document.getElementById('particle-color-2').value = CONFIG.particleColor2;
+    document.getElementById('color-hex-primary').textContent = CONFIG.particleColor;
+    document.getElementById('color-hex-secondary').textContent = CONFIG.particleColor2;
+    document.getElementById('bloom-strength').value = CONFIG.bloomStrength;
+    document.getElementById('bloom-radius').value = CONFIG.bloomRadius;
+    document.getElementById('speed').value = CONFIG.speed;
+    document.getElementById('trail').value = CONFIG.trail;
+    document.getElementById('attract-force').value = CONFIG.attractForce;
+
+    document.getElementById('bloom-val').textContent = CONFIG.bloomStrength;
+    document.getElementById('radius-val').textContent = CONFIG.bloomRadius;
+    document.getElementById('speed-val').textContent = CONFIG.speed;
+    document.getElementById('trail-val').textContent = CONFIG.trail;
+    document.getElementById('force-val').textContent = CONFIG.attractForce;
+
+    document.getElementById('toggle-swirl').classList.toggle('active', CONFIG.swirl);
+    document.getElementById('toggle-repulse').classList.toggle('active', CONFIG.repulse);
+
+    // Apply all
+    targetColor.set(CONFIG.particleColor);
+    targetColor2.set(CONFIG.particleColor2);
+    updateParticleTexture();
+    bloomPass.strength = CONFIG.bloomEnabled ? CONFIG.bloomStrength : 0;
+    bloomPass.radius = CONFIG.bloomRadius;
+    uniforms.uSpeed.value = CONFIG.speed;
+    uniforms.uTrail.value = CONFIG.trail;
+    uniforms.uAttractForce.value = CONFIG.attractForce;
+    uniforms.uSpringStiffness.value = CONFIG.springStiffness;
+    uniforms.uDampingRatio.value = CONFIG.dampingRatio;
+    uniforms.uSwirl.value = CONFIG.swirl ? 1.0 : 0.0;
+    uniforms.uRepulse.value = CONFIG.repulse ? 1.0 : 0.0;
+  });
+});
+
+/* ─────────────────────────── MODEL GENERATORS ─────────────────────────── */
+
+function generateHeartPositions(count) {
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const t = (i / count) * Math.PI * 2;
+    // Parametric heart equation with surface scatter
+    const spread = 0.3 + Math.random() * 0.7;
+    const jitter = (Math.random() - 0.5) * 20;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    const scale = 12;
+    const i3 = i * 3;
+    positions[i3]     = x * scale * spread + jitter;
+    positions[i3 + 1] = y * scale * spread + jitter;
+    positions[i3 + 2] = (Math.random() - 0.5) * 30 * spread;
+  }
+  return positions;
+}
+
+function generateFlowerPositions(count) {
+  const positions = new Float32Array(count * 3);
+  const allocated = Math.floor(count * 0.85);
+  const layers = 6;
+  const perLayer = Math.floor(allocated / layers);
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  // Rose bloom: layered petals with Fibonacci spiral distribution
+  let idx = 0;
+  for (let layer = 0; layer < layers && idx < allocated; layer++) {
+    const t01 = layer / (layers - 1);
+    const layerCount = perLayer + Math.floor(Math.random() * 20);
+    const layerR = 25 + t01 * 100;
+    const heightBase = (1.0 - t01) * 50 - 20;
+    const openness = 0.4 + t01 * 0.6;
+    const twist = t01 * 0.5;
+    const petalScale = 0.6 + t01 * 0.5;
+    const petalCount = 5 + layer;
+
+    for (let j = 0; j < layerCount && idx < allocated; j++) {
+      const seed1 = (idx * 0.618033988749895) % 1;
+      const seed2 = (idx * 0.381966011250105) % 1;
+      const baseAngle = idx * goldenAngle;
+      const petalPhase = baseAngle * petalCount / (Math.PI * 2);
+      const envelope = (Math.cos(petalPhase * Math.PI * 2) + 1) * 0.5;
+      const r = layerR * (0.4 + envelope * 0.6 * petalScale) * openness;
+      const angle = baseAngle + twist + seed1 * 0.25;
+
+      const i3 = idx * 3;
+      positions[i3]     = r * Math.cos(angle) + seed1 * 8;
+      positions[i3 + 1] = r * Math.sin(angle) + seed2 * 8;
+      positions[i3 + 2] = heightBase + envelope * 12 * (1 - t01) + (seed1 - 0.5) * 10;
+      idx++;
+    }
+  }
+
+  // Dense rose center
+  const centerCount = Math.floor(count * 0.1);
+  for (let i = 0; i < centerCount && idx < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.pow(Math.random(), 0.7) * 22;
+    const i3 = idx * 3;
+    positions[i3]     = r * Math.cos(angle);
+    positions[i3 + 1] = r * Math.sin(angle);
+    positions[i3 + 2] = 30 + Math.pow(Math.random(), 0.5) * 20;
+    idx++;
+  }
+
+  // Fill remaining with scattered stamens
+  while (idx < count) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.pow(Math.random(), 0.6) * 15;
+    const i3 = idx * 3;
+    positions[i3]     = r * Math.cos(angle);
+    positions[i3 + 1] = r * Math.sin(angle);
+    positions[i3 + 2] = 45 + Math.random() * 25;
+    idx++;
+  }
+
+  return positions;
+}
+
+function generateSaturnPositions(count) {
+  const positions = new Float32Array(count * 3);
+  const planetRatio = 0.4;
+  const planetCount = Math.floor(count * planetRatio);
+  const ringCount = count - planetCount;
+
+  for (let i = 0; i < planetCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = Math.pow(Math.random(), 0.4) * 80;
+    const i3 = i * 3;
+    positions[i3]     = r * Math.sin(phi) * Math.cos(theta);
+    positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i3 + 2] = r * Math.cos(phi);
+  }
+
+  for (let i = 0; i < ringCount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const ringR = 120 + Math.random() * 80;
+    const tilt = 0.15;
+    const i3 = (planetCount + i) * 3;
+    positions[i3]     = ringR * Math.cos(angle);
+    positions[i3 + 1] = ringR * Math.sin(angle) * tilt + (Math.random() - 0.5) * 8;
+    positions[i3 + 2] = ringR * Math.sin(angle) * Math.cos(tilt * 0.5);
+  }
+  return positions;
+}
+
+function generateFireworkPositions(count) {
+  const positions = new Float32Array(count * 3);
+  const bursts = 5;
+  const perBurst = Math.floor(count / bursts);
+
+  for (let b = 0; b < bursts; b++) {
+    const cx = (Math.random() - 0.5) * 200;
+    const cy = (Math.random() - 0.5) * 200;
+    const cz = (Math.random() - 0.5) * 100;
+    const burstCount = b < bursts - 1 ? perBurst : count - perBurst * (bursts - 1);
+
+    for (let i = 0; i < burstCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = Math.pow(Math.random(), 0.3) * 100;
+      const idx = perBurst * b + i;
+      const i3 = idx * 3;
+      positions[i3]     = cx + r * Math.sin(phi) * Math.cos(theta);
+      positions[i3 + 1] = cy + r * Math.sin(phi) * Math.sin(theta);
+      positions[i3 + 2] = cz + r * Math.cos(phi);
+    }
+  }
+  return positions;
+}
+
+const modelGenerators = {
+  heart: generateHeartPositions,
+  rose: generateFlowerPositions,
+  saturn: generateSaturnPositions,
+  firework: generateFireworkPositions,
+};
+
+/* ─────────────────────────── MODEL TRANSITION SYSTEM ─────────────────────────── */
+
+let modelTransition = {
+  active: false,
+  startPos: null,
+  targetPos: null,
+  elapsed: 0,
+  duration: 2.5,
+  holdDuration: 2.0,   // seconds to hold shape after convergence
+  holdElapsed: 0,
+  releaseDuration: 1.2, // seconds to smoothly blend back to physics
+  releaseElapsed: 0,
+  phase: 'idle',        // 'idle' | 'morphing' | 'holding' | 'releasing'
+  rafId: null,
+  _holdVelZeroed: false,
+  startTime: 0,
+};
+
+function generateTargetPositions(modelKey, count) {
+  const generator = modelGenerators[modelKey];
+  if (generator) return generator(count);
+  return null;
+}
+
+function startModelTransition(targetPositions) {
+  if (!posBuffer || !targetPositions) return;
+
+  modelTransition.startPos = new Float32Array(posBuffer.array);
+  modelTransition.targetPos = targetPositions;
+  modelTransition.active = true;
+  modelTransition.phase = 'morphing';
+  modelTransition.startTime = performance.now();
+  modelTransition._holdVelZeroed = false;
+}
+
+function switchModel(modelKey) {
+  const count = posBuffer ? posBuffer.array.length / 3 : CONFIG.particleCount;
+  const targetPositions = generateTargetPositions(modelKey, count);
+  if (targetPositions) {
+    startModelTransition(targetPositions);
+  }
+
+  // Update active button state
+  document.querySelectorAll('.model-btn').forEach(b => b.classList.remove('model-active'));
+  const activeBtn = document.querySelector(`.model-btn[data-model="${modelKey}"]`);
+  if (activeBtn) activeBtn.classList.add('model-active');
+}
+
+// Model button click handlers
+document.querySelectorAll('.model-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const model = btn.dataset.model;
+    if (model) switchModel(model);
+  });
+});
+
+// Transition speed slider
+document.getElementById('transition-speed').addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  modelTransition.duration = val;
+  document.getElementById('transition-val').textContent = val.toFixed(1) + 's';
+});
+
+// Hold duration slider
+document.getElementById('hold-duration').addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  modelTransition.holdDuration = val;
+  document.getElementById('hold-val').textContent = val.toFixed(1) + 's';
+});
+
+/* ─────────────────────────── JSON IMPORT ─────────────────────────── */
+
+document.getElementById('import-model-btn').addEventListener('click', () => {
+  document.getElementById('model-file-input').click();
+});
+
+document.getElementById('model-file-input').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      const data = JSON.parse(evt.target.result);
+      let positions;
+
+      // Support formats: { points: [[x,y,z],...] } or { x:[], y:[], z:[] } or flat [x,y,z,x,y,z,...]
+      if (Array.isArray(data)) {
+        if (data.length > 0 && Array.isArray(data[0])) {
+          // Array of [x,y,z] arrays
+          const count = Math.min(data.length, CONFIG.particleCount);
+          positions = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) {
+            const p = data[i];
+            positions[i * 3]     = (p[0] || 0) * 100;
+            positions[i * 3 + 1] = (p[1] || 0) * 100;
+            positions[i * 3 + 2] = (p[2] || 0) * 100;
+          }
+        } else if (data.length >= 3 && typeof data[0] === 'number') {
+          // Flat array of numbers
+          const count = Math.min(Math.floor(data.length / 3), CONFIG.particleCount);
+          positions = new Float32Array(count * 3);
+          for (let i = 0; i < count * 3; i++) {
+            positions[i] = data[i] * 100;
+          }
+        }
+      } else if (data.points && Array.isArray(data.points)) {
+        const count = Math.min(data.points.length, CONFIG.particleCount);
+        positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const p = data.points[i];
+          positions[i * 3]     = (p[0] || p.x || 0) * 100;
+          positions[i * 3 + 1] = (p[1] || p.y || 0) * 100;
+          positions[i * 3 + 2] = (p[2] || p.z || 0) * 100;
+        }
+      } else if (data.x && data.y && data.z) {
+        const count = Math.min(data.x.length, data.y.length, data.z.length, CONFIG.particleCount);
+        positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3]     = (data.x[i] || 0) * 100;
+          positions[i * 3 + 1] = (data.y[i] || 0) * 100;
+          positions[i * 3 + 2] = (data.z[i] || 0) * 100;
+        }
+      }
+
+      if (positions) {
+        startModelTransition(positions);
+        document.querySelectorAll('.model-btn').forEach(b => b.classList.remove('model-active'));
+      } else {
+        console.warn('Unrecognized JSON point cloud format');
+      }
+    } catch (err) {
+      console.error('Failed to parse point cloud JSON:', err);
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+// Panel toggle
+document.getElementById('panel-close-btn').addEventListener('click', () => {
+  document.getElementById('control-panel').classList.add('collapsed');
+  document.getElementById('toggle-panel').classList.add('visible');
+  document.getElementById('gesture-hud').classList.remove('panel-open');
+});
+document.getElementById('toggle-panel').addEventListener('click', () => {
+  document.getElementById('control-panel').classList.remove('collapsed');
+  document.getElementById('toggle-panel').classList.remove('visible');
+  document.getElementById('gesture-hud').classList.add('panel-open');
+});
+
+// Initially hide gesture HUD since panel starts open
+document.getElementById('gesture-hud').classList.add('panel-open');
+
+/* ─────────────────────────── ANIMATION LOOP ─────────────────────────── */
+const clock = new THREE.Clock();
+let frameCount = 0;
+let fpsAccum = 0;
+let lastFpsUpdate = 0;
+
+// Pre-allocated gesture profiles (avoids GC every frame)
+const gestureProfiles = {
+  fist:   { repulse: false, attract: 3.0, stiff: 2.5, speed: 0.5, size: 0.4, trail: 0.90, swirl: false },
+  point:  { repulse: false, attract: 2.0, stiff: 1.5, speed: 0.8, size: 0.7, trail: 0.93, swirl: false },
+  peace:  { repulse: false, attract: 1.2, stiff: 1.0, speed: 1.0, size: 1.0, trail: 0.95, swirl: true },
+  three:  { repulse: true,  attract: 0.8, stiff: 0.6, speed: 1.2, size: 1.3, trail: 0.96, swirl: true },
+  open:   { repulse: true,  attract: 0.5, stiff: 0.3, speed: 1.5, size: 1.8, trail: 0.97, swirl: false },
+  partial:{ repulse: false, attract: 1.5, stiff: 1.2, speed: 0.9, size: 1.0, trail: 0.94, swirl: false },
+  none:   { repulse: false, attract: 1.0, stiff: 1.0, speed: 1.0, size: 1.0, trail: 0.94, swirl: false },
+};
+const gestureColorMap = { fist: 'aggregating', point: 'pointing', peace: 'peace', three: 'dispersing', open: 'dispersing', partial: 'neutral' };
+const gestureNameMap = { fist: 'Fist', point: 'Point', peace: 'Peace', three: 'Three', open: 'Open Palm', partial: 'Partial' };
+
+// Cached DOM references (avoid getElementById every 0.5s)
+const domFpsVal = document.getElementById('fps-val');
+const domGestureDot = document.getElementById('gesture-state-dot');
+const domGestureLabel = document.getElementById('gesture-state-label');
+const domParticleCount = document.getElementById('particle-count-display');
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  uniforms.uTime.value = elapsed;
+  starUniforms.uTime.value = elapsed;
+
+  // Smooth color transitions (lerp toward target colors)
+  const colorLerp = THREE.MathUtils.clamp(dt * 3, 0, 1);
+  uniforms.uColor.value.lerp(targetColor, colorLerp);
+  uniforms.uColor2.value.lerp(targetColor2, colorLerp);
+
+  // Model transition state machine (runs in main loop for seamless physics handoff)
+  if (modelTransition.active) {
+    const now = performance.now();
+    const elapsed = now - modelTransition.startTime;
+    const durationMs = modelTransition.duration * 1000;
+    const holdDurationMs = modelTransition.holdDuration * 1000;
+    const releaseDurationMs = modelTransition.releaseDuration * 1000;
+
+    if (modelTransition.phase === 'morphing') {
+      const rawT = Math.min(elapsed / durationMs, 1);
+      const t = rawT * rawT * (3 - 2 * rawT); // smoothstep
+
+      const pos = posBuffer.array;
+      const start = modelTransition.startPos;
+      const target = modelTransition.targetPos;
+      for (let i = 0; i < pos.length; i++) {
+        pos[i] = start[i] + (target[i] - start[i]) * t;
+      }
+      posBuffer.needsUpdate = true;
+
+      if (rawT >= 1) {
+        modelTransition.phase = 'holding';
+        modelTransition.startTime = now;
+        modelTransition._holdVelZeroed = false;
+        if (velBuffer) {
+          const vel = velBuffer.array;
+          for (let i = 0; i < vel.length; i++) vel[i] *= 0.1;
+          velBuffer.needsUpdate = true;
+        }
+      }
+    } else if (modelTransition.phase === 'holding') {
+      if (velBuffer && !modelTransition._holdVelZeroed) {
+        const vel = velBuffer.array;
+        for (let i = 0; i < vel.length; i++) vel[i] = 0;
+        velBuffer.needsUpdate = true;
+        modelTransition._holdVelZeroed = true;
+      }
+
+      if (elapsed >= holdDurationMs) {
+        modelTransition.phase = 'releasing';
+        modelTransition.startTime = now;
+      }
+    } else if (modelTransition.phase === 'releasing') {
+      const rawT = Math.min(elapsed / releaseDurationMs, 1);
+      // Smooth ramp: starts slow, accelerates (ease-in quadratic)
+      const blend = rawT * rawT;
+
+      updateParticles(dt);
+
+      // Blend positions: hold target (1-blend) → physics result (blend)
+      if (blend < 1) {
+        const pos = posBuffer.array;
+        const target = modelTransition.targetPos;
+        for (let i = 0; i < pos.length; i++) {
+          pos[i] = target[i] + (pos[i] - target[i]) * blend;
+        }
+        posBuffer.needsUpdate = true;
+      }
+
+      if (rawT >= 1) {
+        modelTransition.active = false;
+        modelTransition.phase = 'idle';
+      }
+    }
+  } else {
+    // Normal physics
+    updateParticles(dt);
+  }
+
+  // Idle: keep particles collected at center when no hand detected
+  if (!handState.detected && modelTransition.phase === 'idle') {
+    // Stationary attractor at origin — no orbiting to prevent dispersal
+    uniforms.uAttractor.value.set(0, 0, 0);
+
+    // Dampen particle velocities to settle them
+    if (velBuffer) {
+      const vel = velBuffer.array;
+      for (let i = 0; i < vel.length; i++) {
+        vel[i] *= 0.985;
+      }
+      velBuffer.needsUpdate = true;
+    }
+
+    // Smoothly reset gesture-modulated uniforms back to CONFIG defaults
+    const resetSpeed = THREE.MathUtils.clamp(dt * 4, 0, 1);
+    uniforms.uAttractForce.value = THREE.MathUtils.lerp(uniforms.uAttractForce.value, CONFIG.attractForce * 0.3, resetSpeed);
+    uniforms.uSpringStiffness.value = THREE.MathUtils.lerp(uniforms.uSpringStiffness.value, CONFIG.springStiffness, resetSpeed);
+    uniforms.uSpeed.value = THREE.MathUtils.lerp(uniforms.uSpeed.value, CONFIG.speed * 0.5, resetSpeed);
+    uniforms.uSize.value = THREE.MathUtils.lerp(uniforms.uSize.value, CONFIG.particleSize, resetSpeed);
+    uniforms.uTrail.value = THREE.MathUtils.lerp(uniforms.uTrail.value, CONFIG.trail, resetSpeed);
+    uniforms.uSwirl.value = THREE.MathUtils.lerp(uniforms.uSwirl.value, CONFIG.swirl ? 1.0 : 0.0, resetSpeed);
+    handState.smoothedRepulse = THREE.MathUtils.lerp(handState.smoothedRepulse, 0, resetSpeed);
+    uniforms.uRepulse.value = handState.smoothedRepulse;
+    handState.smoothedDisperse = THREE.MathUtils.lerp(handState.smoothedDisperse, 0, resetSpeed);
+    handState.smoothedDegree = THREE.MathUtils.lerp(handState.smoothedDegree, 1, resetSpeed);
+  } else {
+    // Smooth lerp for buttery transitions (~100ms at 60fps)
+    const lerpSpeed = THREE.MathUtils.clamp(dt * 10, 0, 1);
+    handState.smoothedDegree = THREE.MathUtils.lerp(handState.smoothedDegree, handState.openingDegree, lerpSpeed);
+
+    // Gesture-specific particle behavior profiles
+    const profile = gestureProfiles[handState.gesture] || gestureProfiles.partial;
+
+    // Lerp all parameters toward the target profile
+    const targetDisperse = profile.repulse ? 1.0 : 0.0;
+    handState.smoothedDisperse = THREE.MathUtils.lerp(handState.smoothedDisperse, targetDisperse, lerpSpeed);
+
+    // Smooth repulse transition (lerp instead of snap)
+    handState.smoothedRepulse = THREE.MathUtils.lerp(handState.smoothedRepulse, targetDisperse, lerpSpeed);
+    uniforms.uRepulse.value = handState.smoothedRepulse;
+
+    // Smoothed multipliers — lerp current values toward gesture profile targets
+    const smoothFactor = THREE.MathUtils.clamp(dt * 6, 0, 1);
+
+    // Attract force
+    const targetAttract = CONFIG.attractForce * profile.attract;
+    uniforms.uAttractForce.value = THREE.MathUtils.lerp(uniforms.uAttractForce.value, targetAttract, smoothFactor);
+
+    // Spring stiffness
+    const targetStiff = CONFIG.springStiffness * profile.stiff;
+    uniforms.uSpringStiffness.value = THREE.MathUtils.lerp(uniforms.uSpringStiffness.value, targetStiff, smoothFactor);
+
+    // Speed
+    const targetSpeed = CONFIG.speed * profile.speed;
+    uniforms.uSpeed.value = THREE.MathUtils.lerp(uniforms.uSpeed.value, targetSpeed, smoothFactor);
+
+    // Particle size
+    const targetSize = CONFIG.particleSize * profile.size;
+    uniforms.uSize.value = THREE.MathUtils.lerp(uniforms.uSize.value, targetSize, smoothFactor);
+
+    // Trail
+    uniforms.uTrail.value = THREE.MathUtils.lerp(uniforms.uTrail.value, profile.trail, smoothFactor);
+
+    // Swirl toggle (only enable for swirl gestures)
+    const targetSwirl = profile.swirl ? 1.0 : 0.0;
+    uniforms.uSwirl.value = THREE.MathUtils.lerp(uniforms.uSwirl.value, targetSwirl, smoothFactor);
+
+    // Update opening meter value
+    updateOpeningMeter(handState.smoothedDegree);
+  }
+
+  // Subtle camera rotation
+  if (CONFIG.autoRotate) {
+    camera.position.x = Math.sin(elapsed * 0.05) * 20;
+    camera.position.y = Math.cos(elapsed * 0.03) * 15;
+    camera.lookAt(0, 0, 0);
+  }
+
+  // Render
+  composer.render();
+
+  // FPS counter + gesture state
+  frameCount++;
+  fpsAccum += dt;
+  if (elapsed - lastFpsUpdate > 0.5) {
+    const fps = Math.round(frameCount / fpsAccum);
+    domFpsVal.textContent = fps;
+
+    if (handState.detected) {
+      domGestureDot.className = 'gesture-dot ' + (gestureColorMap[handState.gesture] || 'neutral');
+      domGestureLabel.textContent = gestureNameMap[handState.gesture] || 'Neutral';
+    } else {
+      domGestureDot.className = 'gesture-dot neutral';
+      domGestureLabel.textContent = 'Idle';
+    }
+    domParticleCount.textContent = CONFIG.particleCount.toLocaleString();
+    frameCount = 0;
+    fpsAccum = 0;
+    lastFpsUpdate = elapsed;
+  }
+}
+
+/* ─────────────────────────── RESIZE ─────────────────────────── */
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(Math.floor(w / 2), Math.floor(h / 2));
+});
+
+/* ─────────────────────────── START ─────────────────────────── */
+const startBtn = document.getElementById('start-btn');
+const introOverlay = document.getElementById('intro-overlay');
+
+startBtn.addEventListener('click', async () => {
+  startBtn.classList.add('loading');
+  startBtn.textContent = 'Initializing...';
+
+  try {
+    await initMediaPipe();
+  } catch (err) {
+    console.warn('MediaPipe init failed:', err);
+    // showCameraError is called inside initMediaPipe for camera-specific errors
+    if (!document.getElementById('cam-error-overlay').classList.contains('hidden')) {
+      // Error overlay already shown
+    } else {
+      setHudState('camera', false, 'Init Failed');
+    }
+  }
+
+  introOverlay.classList.add('hidden');
+  animate();
+});
+
+// Start without camera (fallback)
+// animate();
+</script>
+</body>
+</html>
