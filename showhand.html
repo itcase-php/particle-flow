@@ -446,6 +446,27 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
 #toggle-panel:hover { background: rgba(0,229,255,0.1); }
 #toggle-panel.visible { display: flex; }
 
+/* Logout Button */
+#logout-btn {
+  position: fixed;
+  top: 24px; right: 72px;
+  width: 40px; height: 40px;
+  display: none;
+  align-items: center; justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 16px;
+  z-index: 200;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: all 0.2s;
+}
+#logout-btn:hover { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.3); }
+#logout-btn.visible { display: flex; }
+
 /* Fullscreen Button */
 .fullscreen-btn {
   width: 28px; height: 28px;
@@ -772,6 +793,7 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
   </div>
 </div>
 
+<button type="button" id="logout-btn" title="Logout">⏻</button>
 <button type="button" id="toggle-panel">☰</button>
 
 <!-- Gesture HUD -->
@@ -841,6 +863,16 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
 </script>
 
 <script type="module">
+/* ── Session Guard ── */
+(function() {
+  const s = localStorage.getItem('pf_session') || sessionStorage.getItem('pf_session');
+  if (!s) { window.location.href = 'login.html'; return; }
+  try {
+    const d = JSON.parse(s);
+    if (!d.user) { window.location.href = 'login.html'; return; }
+  } catch { window.location.href = 'login.html'; return; }
+})();
+
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -2181,12 +2213,21 @@ document.getElementById('model-file-input').addEventListener('change', (e) => {
 document.getElementById('panel-close-btn').addEventListener('click', () => {
   document.getElementById('control-panel').classList.add('collapsed');
   document.getElementById('toggle-panel').classList.add('visible');
+  document.getElementById('logout-btn').classList.add('visible');
   document.getElementById('gesture-hud').classList.remove('panel-open');
 });
 document.getElementById('toggle-panel').addEventListener('click', () => {
   document.getElementById('control-panel').classList.remove('collapsed');
   document.getElementById('toggle-panel').classList.remove('visible');
+  document.getElementById('logout-btn').classList.remove('visible');
   document.getElementById('gesture-hud').classList.add('panel-open');
+});
+
+// Logout
+document.getElementById('logout-btn').addEventListener('click', () => {
+  localStorage.removeItem('pf_session');
+  sessionStorage.removeItem('pf_session');
+  window.location.href = 'login.html';
 });
 
 // Initially hide gesture HUD since panel starts open
