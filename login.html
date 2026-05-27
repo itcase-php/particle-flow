@@ -53,6 +53,8 @@ html, body {
 .login-card {
   width: 100%;
   max-width: 420px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 20px;
@@ -63,6 +65,10 @@ html, body {
   animation: card-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.login-card::-webkit-scrollbar { width: 4px; }
+.login-card::-webkit-scrollbar-thumb { background: rgba(0, 229, 255, 0.15); border-radius: 4px; }
+.login-card::-webkit-scrollbar-track { background: transparent; }
+
 @keyframes card-in {
   from { opacity: 0; transform: translateY(30px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -71,7 +77,7 @@ html, body {
 /* ── Logo / Header ── */
 .login-header {
   text-align: center;
-  margin-bottom: 40px;
+  margin-bottom: 28px;
 }
 
 .login-logo {
@@ -109,13 +115,54 @@ html, body {
   letter-spacing: 0.02em;
 }
 
+/* ── Auth Tabs ── */
+.auth-tabs {
+  position: relative;
+  display: flex;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--panel-border);
+  animation: field-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 10px 0;
+  background: none;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.3s;
+  letter-spacing: 0.02em;
+}
+
+.auth-tab:hover { color: var(--text); }
+.auth-tab.active { color: var(--accent); }
+
+.tab-indicator {
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  width: 50%;
+  background: var(--accent);
+  border-radius: 1px;
+  left: 0;
+  transition: left 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+}
+
 /* ── Form ── */
 .form-group {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   animation: field-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
 .form-group:nth-child(1) { animation-delay: 0.15s; }
 .form-group:nth-child(2) { animation-delay: 0.25s; }
+.form-group:nth-child(3) { animation-delay: 0.35s; }
+.form-group:nth-child(4) { animation-delay: 0.45s; }
 
 @keyframes field-in {
   from { opacity: 0; transform: translateY(12px); }
@@ -138,8 +185,8 @@ html, body {
 
 .form-input {
   width: 100%;
-  height: 48px;
-  padding: 0 16px 0 44px;
+  height: 46px;
+  padding: 0 38px 0 44px;
   background: var(--surface);
   border: 1px solid var(--panel-border);
   border-radius: 12px;
@@ -158,6 +205,14 @@ html, body {
   border-color: var(--accent);
   background: rgba(0, 229, 255, 0.04);
   box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.08);
+}
+
+.form-input.valid {
+  border-color: var(--success);
+}
+
+.form-input.invalid {
+  border-color: var(--error);
 }
 
 .form-input-icon {
@@ -201,12 +256,86 @@ html, body {
   stroke-linejoin: round;
 }
 
+/* ── Validation ── */
+.validation-icon {
+  position: absolute;
+  right: 12px; top: 50%;
+  transform: translateY(-50%);
+  width: 16px; height: 16px;
+  display: none;
+  pointer-events: none;
+}
+
+.validation-icon.visible { display: block; animation: pop-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.validation-icon svg { width: 16px; height: 16px; }
+
+.validation-msg {
+  font-size: 12px;
+  margin-top: 6px;
+  min-height: 16px;
+  line-height: 16px;
+  transition: opacity 0.2s;
+}
+
+.validation-msg.error { color: var(--error); }
+.validation-msg.success { color: var(--success); }
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-50%) scale(0.5); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+/* ── Registration Fields ── */
+.reg-field {
+  max-height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  transition: max-height 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 0.3s ease,
+              margin-bottom 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reg-field.visible {
+  max-height: 120px;
+  opacity: 1;
+  margin-bottom: 18px;
+}
+
+/* ── Password Strength ── */
+.password-strength {
+  margin-top: 8px;
+  display: none;
+}
+
+.password-strength.visible { display: block; }
+
+.strength-bar {
+  height: 3px;
+  background: var(--surface);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.strength-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  transition: width 0.3s ease, background 0.3s ease;
+}
+
+.strength-text {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 /* ── Options Row ── */
 .form-options {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   animation: field-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both;
 }
 
@@ -257,6 +386,18 @@ html, body {
   transition: opacity 0.15s;
 }
 
+.signin-only {
+  transition: opacity 0.25s;
+}
+
+.signin-only.hidden {
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  width: 0; height: 0;
+  overflow: hidden;
+}
+
 .forgot-link {
   font-size: 13px;
   color: var(--accent-dim);
@@ -269,7 +410,7 @@ html, body {
 /* ── Submit Button ── */
 .login-btn {
   width: 100%;
-  height: 50px;
+  height: 48px;
   border: none;
   border-radius: 12px;
   background: linear-gradient(135deg, var(--accent), #7c4dff);
@@ -342,7 +483,7 @@ html, body {
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 10px;
@@ -371,10 +512,36 @@ html, body {
   80% { transform: translateX(4px); }
 }
 
+/* ── Success Message ── */
+.success-msg {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 10px;
+  font-size: 13px;
+  color: #86efac;
+}
+
+.success-msg.show { display: flex; }
+
+.success-msg svg {
+  width: 16px; height: 16px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* ── Footer ── */
 .login-footer {
   text-align: center;
-  margin-top: 28px;
+  margin-top: 24px;
   font-size: 13px;
   color: var(--text-dim);
   animation: field-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.55s both;
@@ -384,6 +551,7 @@ html, body {
   color: var(--accent);
   text-decoration: none;
   font-weight: 600;
+  cursor: pointer;
   transition: color 0.2s;
 }
 
@@ -413,6 +581,16 @@ html, body {
   }
   .login-title { font-size: 20px; }
 }
+
+@media (max-height: 700px) {
+  .login-card { padding: 32px 28px; }
+  .login-header { margin-bottom: 20px; }
+  .form-group { margin-bottom: 14px; }
+  .reg-field.visible { margin-bottom: 14px; }
+  .form-options { margin-bottom: 18px; }
+  .login-header .login-logo { width: 44px; height: 44px; margin-bottom: 14px; }
+  .login-logo svg { width: 22px; height: 22px; }
+}
 </style>
 </head>
 <body>
@@ -429,7 +607,14 @@ html, body {
         </svg>
       </div>
       <div class="login-title">Particle Flow</div>
-      <div class="login-subtitle">Sign in to access the gesture-controlled 3D experience</div>
+      <div class="login-subtitle">Gesture-controlled 3D particle experience</div>
+    </div>
+
+    <!-- Auth Tabs -->
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" data-mode="signin">Sign In</button>
+      <button type="button" class="auth-tab" data-mode="signup">Create Account</button>
+      <div class="tab-indicator"></div>
     </div>
 
     <form id="login-form" autocomplete="off">
@@ -438,17 +623,50 @@ html, body {
         <span id="error-text"></span>
       </div>
 
+      <div class="success-msg" id="success-msg">
+        <svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <span id="success-text"></span>
+      </div>
+
+      <!-- Username -->
       <div class="form-group">
         <label class="form-label" for="username">Username</label>
         <div class="form-input-wrapper">
-          <input class="form-input" type="text" id="username" name="username" placeholder="Enter your username" required autofocus>
+          <input class="form-input" type="text" id="username" name="username" placeholder="Choose a username" required autofocus>
           <svg class="form-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
             <circle cx="12" cy="7" r="4"/>
           </svg>
+          <span class="validation-icon" id="username-valid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span class="validation-icon" id="username-invalid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
         </div>
+        <div class="validation-msg" id="username-msg"></div>
       </div>
 
+      <!-- Email (registration only) -->
+      <div class="form-group reg-field" id="email-group">
+        <label class="form-label" for="email">Email address</label>
+        <div class="form-input-wrapper">
+          <input class="form-input" type="email" id="email" name="email" placeholder="you@example.com">
+          <svg class="form-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"/>
+            <path d="M22 4L12 13 2 4"/>
+          </svg>
+          <span class="validation-icon" id="email-valid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span class="validation-icon" id="email-invalid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+        </div>
+        <div class="validation-msg" id="email-msg"></div>
+      </div>
+
+      <!-- Password -->
       <div class="form-group">
         <label class="form-label" for="password">Password</label>
         <div class="form-input-wrapper">
@@ -464,6 +682,29 @@ html, body {
             </svg>
           </button>
         </div>
+        <div class="password-strength" id="password-strength">
+          <div class="strength-bar"><div class="strength-fill" id="strength-fill"></div></div>
+          <span class="strength-text" id="strength-text"></span>
+        </div>
+      </div>
+
+      <!-- Confirm Password (registration only) -->
+      <div class="form-group reg-field" id="confirm-group">
+        <label class="form-label" for="confirm-password">Confirm password</label>
+        <div class="form-input-wrapper">
+          <input class="form-input" type="password" id="confirm-password" name="confirm-password" placeholder="Confirm your password">
+          <svg class="form-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <span class="validation-icon" id="confirm-valid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+          <span class="validation-icon" id="confirm-invalid">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+        </div>
+        <div class="validation-msg" id="confirm-msg"></div>
       </div>
 
       <div class="form-options">
@@ -474,17 +715,18 @@ html, body {
           </span>
           Remember me
         </label>
-        <a href="#" class="forgot-link">Forgot password?</a>
+        <a href="#" class="forgot-link signin-only" id="forgot-link">Forgot password?</a>
       </div>
 
       <button type="submit" class="login-btn" id="login-btn">
-        <span class="btn-text">Sign In</span>
+        <span class="btn-text" id="btn-text">Sign In</span>
         <span class="btn-spinner"></span>
       </button>
     </form>
 
     <div class="login-footer">
-      Don't have an account? <a href="#">Sign up</a>
+      <span id="footer-text">Don't have an account?</span>
+      <a href="#" id="auth-footer-link">Create one</a>
     </div>
   </div>
 </div>
@@ -574,12 +816,13 @@ toggleBtn.addEventListener('click', () => {
     : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
 });
 
-// ── Error Display ──
+// ── Messages ──
 function showError(msg) {
+  hideSuccess();
   const el = document.getElementById('error-msg');
   document.getElementById('error-text').textContent = msg;
   el.classList.remove('show');
-  void el.offsetWidth; // reflow for re-animation
+  void el.offsetWidth;
   el.classList.add('show');
 }
 
@@ -587,51 +830,287 @@ function hideError() {
   document.getElementById('error-msg').classList.remove('show');
 }
 
-// ── Login Logic ──
-const form = document.getElementById('login-form');
-const loginBtn = document.getElementById('login-btn');
+function showSuccess(msg) {
+  hideError();
+  const el = document.getElementById('success-msg');
+  document.getElementById('success-text').textContent = msg;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+}
 
-// Demo accounts (replace with real backend API)
+function hideSuccess() {
+  document.getElementById('success-msg').classList.remove('show');
+}
+
+// ── User Database (localStorage) ──
+const USERS_KEY = 'pf_users';
+
+function getUsers() {
+  try { return JSON.parse(localStorage.getItem(USERS_KEY)) || []; }
+  catch { return []; }
+}
+
+function saveUsers(users) {
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+
+// ── Password Hashing ──
+async function hashPassword(password) {
+  if (crypto.subtle) {
+    const data = new TextEncoder().encode(password);
+    const hash = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback for file:// context (not cryptographically secure)
+  let h = 5381;
+  for (let i = 0; i < password.length; i++) h = ((h << 5) + h + password.charCodeAt(i)) >>> 0;
+  return 'd_' + h.toString(36);
+}
+
+// ── Debounce ──
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+}
+
+// ── Demo Accounts ──
 const DEMO_ACCOUNTS = {
   'admin': { password: 'admin123', role: 'admin' },
   'user':  { password: 'user123',  role: 'user' },
 };
 
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
+// ── Validation Functions ──
+function validateUsername(value) {
+  const v = value.trim();
+  if (!v) return { valid: false, message: 'Username is required.' };
+  if (v.length > 39) return { valid: false, message: 'Username must be 39 characters or fewer.' };
+  if (!/^[a-zA-Z0-9]/.test(v)) return { valid: false, message: 'Username must start with a letter or number.' };
+  if (!/[a-zA-Z0-9]$/.test(v)) return { valid: false, message: 'Username must end with a letter or number.' };
+  if (!/^[a-zA-Z0-9-]+$/.test(v)) return { valid: false, message: 'Username can only contain letters, numbers, and hyphens.' };
+  if (/--/.test(v)) return { valid: false, message: 'Username cannot contain consecutive hyphens.' };
+  // Check uniqueness
+  const lower = v.toLowerCase();
+  if (DEMO_ACCOUNTS[lower]) return { valid: false, message: 'Username is already taken.' };
+  if (getUsers().some(u => u.username === lower)) return { valid: false, message: 'Username is already taken.' };
+  return { valid: true, message: 'Username is available.' };
+}
+
+function validateEmail(value) {
+  const v = value.trim();
+  if (!v) return { valid: false, message: 'Email address is required.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return { valid: false, message: 'Please enter a valid email address.' };
+  if (getUsers().some(u => u.email === v.toLowerCase())) return { valid: false, message: 'This email is already registered.' };
+  return { valid: true, message: 'Email looks good.' };
+}
+
+function validatePassword(value) {
+  if (!value) return { valid: false, message: 'Password is required.', score: 0 };
+  if (value.length < 8) return { valid: false, message: 'Password must be at least 8 characters.', score: 0 };
+  let score = 1;
+  if (/[a-z]/.test(value)) score++;
+  if (/[A-Z]/.test(value) || /[0-9]/.test(value)) score++;
+  if (/[^a-zA-Z0-9]/.test(value)) score++;
+  return { valid: true, message: 'Password is strong enough.', score };
+}
+
+function validateConfirmPassword(value, password) {
+  if (!value) return { valid: false, message: 'Please confirm your password.' };
+  if (value !== password) return { valid: false, message: 'Passwords do not match.' };
+  return { valid: true, message: 'Passwords match.' };
+}
+
+// ── Validation UI ──
+function setFieldValidation(validId, invalidId, msgId, result) {
+  const validEl = document.getElementById(validId);
+  const invalidEl = document.getElementById(invalidId);
+  const msgEl = document.getElementById(msgId);
+
+  if (!result) {
+    validEl.classList.remove('visible');
+    invalidEl.classList.remove('visible');
+    msgEl.textContent = '';
+    msgEl.className = 'validation-msg';
+    return;
+  }
+
+  if (result.valid) {
+    validEl.classList.add('visible');
+    invalidEl.classList.remove('visible');
+    msgEl.textContent = result.message;
+    msgEl.className = 'validation-msg success';
+  } else {
+    validEl.classList.remove('visible');
+    invalidEl.classList.add('visible');
+    msgEl.textContent = result.message;
+    msgEl.className = 'validation-msg error';
+  }
+}
+
+function clearAllValidation() {
+  ['username-valid', 'username-invalid', 'email-valid', 'email-invalid',
+   'confirm-valid', 'confirm-invalid'].forEach(id => {
+    document.getElementById(id).classList.remove('visible');
+  });
+  ['username-msg', 'email-msg', 'confirm-msg'].forEach(id => {
+    document.getElementById(id).textContent = '';
+    document.getElementById(id).className = 'validation-msg';
+  });
+  ['username', 'email', 'password', 'confirm-password'].forEach(id => {
+    document.getElementById(id).classList.remove('valid', 'invalid');
+  });
+  const strengthEl = document.getElementById('password-strength');
+  strengthEl.classList.remove('visible');
+  document.getElementById('strength-fill').style.width = '0';
+  document.getElementById('strength-text').textContent = '';
+}
+
+// ── Password Strength Bar ──
+function updateStrengthBar(score) {
+  const fill = document.getElementById('strength-fill');
+  const text = document.getElementById('strength-text');
+  const strengthEl = document.getElementById('password-strength');
+
+  if (score <= 0) {
+    fill.style.width = '0';
+    text.textContent = '';
+    return;
+  }
+
+  strengthEl.classList.add('visible');
+  const levels = [
+    { width: '25%', color: '#ef4444', label: 'Weak' },
+    { width: '50%', color: '#f97316', label: 'Fair' },
+    { width: '75%', color: '#eab308', label: 'Good' },
+    { width: '100%', color: '#22c55e', label: 'Strong' },
+  ];
+  const level = levels[Math.min(score - 1, 3)];
+  fill.style.width = level.width;
+  fill.style.background = level.color;
+  text.textContent = level.label;
+  text.style.color = level.color;
+}
+
+// ── Mode Management ──
+let currentMode = 'signin';
+
+function setMode(mode) {
+  currentMode = mode;
+  const tabs = document.querySelectorAll('.auth-tab');
+  const indicator = document.querySelector('.tab-indicator');
+  const regFields = document.querySelectorAll('.reg-field');
+  const signinOnly = document.querySelectorAll('.signin-only');
+  const btnText = document.getElementById('btn-text');
+  const footerText = document.getElementById('footer-text');
+  const footerLink = document.getElementById('auth-footer-link');
+  const usernameInput = document.getElementById('username');
+
+  // Update tabs
+  tabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+
+  // Slide indicator
+  indicator.style.left = mode === 'signin' ? '0' : '50%';
+
+  // Toggle registration fields
+  regFields.forEach(f => f.classList.toggle('visible', mode === 'signup'));
+
+  // Toggle sign-in-only elements
+  signinOnly.forEach(el => el.classList.toggle('hidden', mode === 'signup'));
+
+  // Update button text
+  btnText.textContent = mode === 'signin' ? 'Sign In' : 'Create Account';
+
+  // Update footer
+  if (mode === 'signin') {
+    footerText.textContent = "Don't have an account?";
+    footerLink.textContent = 'Create one';
+  } else {
+    footerText.textContent = 'Already have an account?';
+    footerLink.textContent = 'Sign in';
+  }
+
+  // Update username placeholder
+  usernameInput.placeholder = mode === 'signin' ? 'Enter your username' : 'Choose a username';
+
+  // Clear validation states
+  clearAllValidation();
   hideError();
+  hideSuccess();
+}
 
-  const username = document.getElementById('username').value.trim();
-  const password = document.getElementById('password').value;
+// Tab click handlers
+document.querySelectorAll('.auth-tab').forEach(tab => {
+  tab.addEventListener('click', () => setMode(tab.dataset.mode));
+});
+
+// Footer link toggle
+document.getElementById('auth-footer-link').addEventListener('click', (e) => {
+  e.preventDefault();
+  setMode(currentMode === 'signin' ? 'signup' : 'signin');
+});
+
+// ── Inline Validation Listeners ──
+const debouncedUsername = debounce((value) => {
+  if (currentMode === 'signup' && value.trim()) {
+    const result = validateUsername(value);
+    setFieldValidation('username-valid', 'username-invalid', 'username-msg', result);
+    document.getElementById('username').classList.toggle('valid', result.valid);
+    document.getElementById('username').classList.toggle('invalid', !result.valid);
+  } else if (currentMode === 'signup') {
+    setFieldValidation('username-valid', 'username-invalid', 'username-msg', null);
+    document.getElementById('username').classList.remove('valid', 'invalid');
+  }
+}, 300);
+
+const debouncedEmail = debounce((value) => {
+  if (currentMode === 'signup' && value.trim()) {
+    const result = validateEmail(value);
+    setFieldValidation('email-valid', 'email-invalid', 'email-msg', result);
+    document.getElementById('email').classList.toggle('valid', result.valid);
+    document.getElementById('email').classList.toggle('invalid', !result.valid);
+  } else if (currentMode === 'signup') {
+    setFieldValidation('email-valid', 'email-invalid', 'email-msg', null);
+    document.getElementById('email').classList.remove('valid', 'invalid');
+  }
+}, 300);
+
+const debouncedPassword = debounce((value) => {
+  if (currentMode === 'signup') {
+    const result = validatePassword(value);
+    updateStrengthBar(result.score || 0);
+  }
+  // Also re-validate confirm password if it has a value
+  const confirmVal = document.getElementById('confirm-password').value;
+  if (currentMode === 'signup' && confirmVal) {
+    const result = validateConfirmPassword(confirmVal, value);
+    setFieldValidation('confirm-valid', 'confirm-invalid', 'confirm-msg', result);
+    document.getElementById('confirm-password').classList.toggle('valid', result.valid);
+    document.getElementById('confirm-password').classList.toggle('invalid', !result.valid);
+  }
+}, 200);
+
+const debouncedConfirm = debounce((value) => {
+  if (currentMode === 'signup' && value) {
+    const password = document.getElementById('password').value;
+    const result = validateConfirmPassword(value, password);
+    setFieldValidation('confirm-valid', 'confirm-invalid', 'confirm-msg', result);
+    document.getElementById('confirm-password').classList.toggle('valid', result.valid);
+    document.getElementById('confirm-password').classList.toggle('invalid', !result.valid);
+  } else if (currentMode === 'signup') {
+    setFieldValidation('confirm-valid', 'confirm-invalid', 'confirm-msg', null);
+    document.getElementById('confirm-password').classList.remove('valid', 'invalid');
+  }
+}, 300);
+
+document.getElementById('username').addEventListener('input', (e) => debouncedUsername(e.target.value));
+document.getElementById('email').addEventListener('input', (e) => debouncedEmail(e.target.value));
+document.getElementById('password').addEventListener('input', (e) => debouncedPassword(e.target.value));
+document.getElementById('confirm-password').addEventListener('input', (e) => debouncedConfirm(e.target.value));
+
+// ── Login Completion ──
+function completeLogin(username, role) {
   const remember = document.getElementById('remember').checked;
-
-  if (!username) {
-    showError('Please enter your username.');
-    return;
-  }
-  if (!password) {
-    showError('Please enter your password.');
-    return;
-  }
-
-  loginBtn.classList.add('loading');
-
-  // Simulate network delay
-  await new Promise(r => setTimeout(r, 1200));
-
-  const account = DEMO_ACCOUNTS[username];
-  if (!account || account.password !== password) {
-    loginBtn.classList.remove('loading');
-    showError('Invalid username or password. Try admin/admin123');
-    return;
-  }
-
-  // Store session
-  const session = {
-    user: username,
-    role: account.role,
-    loginTime: Date.now(),
-  };
+  const session = { user: username, role, loginTime: Date.now() };
 
   if (remember) {
     localStorage.setItem('pf_session', JSON.stringify(session));
@@ -639,14 +1118,103 @@ form.addEventListener('submit', async (e) => {
     sessionStorage.setItem('pf_session', JSON.stringify(session));
   }
 
-  // Success - redirect
+  const loginBtn = document.getElementById('login-btn');
   loginBtn.classList.remove('loading');
   loginBtn.style.background = 'linear-gradient(135deg, #22c55e, #16a34a)';
-  loginBtn.querySelector('.btn-text').textContent = 'Welcome!';
+  document.getElementById('btn-text').textContent = 'Welcome!';
 
   setTimeout(() => {
     window.location.href = 'showhand.html';
   }, 600);
+}
+
+// ── Form Submit ──
+const form = document.getElementById('login-form');
+const loginBtn = document.getElementById('login-btn');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  hideError();
+  hideSuccess();
+
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+
+  if (currentMode === 'signin') {
+    // ── Sign In ──
+    if (!username) { showError('Please enter your username.'); return; }
+    if (!password) { showError('Please enter your password.'); return; }
+
+    loginBtn.classList.add('loading');
+    await new Promise(r => setTimeout(r, 800));
+
+    // Check registered users first
+    const hashedInput = await hashPassword(password);
+    const users = getUsers();
+    const registeredUser = users.find(u => u.username === username.toLowerCase());
+
+    if (registeredUser && registeredUser.passwordHash === hashedInput) {
+      completeLogin(registeredUser.username, registeredUser.role);
+      return;
+    }
+
+    // Fall back to demo accounts
+    const demoAccount = DEMO_ACCOUNTS[username.toLowerCase()];
+    if (demoAccount && demoAccount.password === password) {
+      completeLogin(username, demoAccount.role);
+      return;
+    }
+
+    loginBtn.classList.remove('loading');
+    showError('Invalid username or password.');
+
+  } else {
+    // ── Sign Up ──
+    const email = document.getElementById('email').value.trim();
+    const confirmPassword = document.getElementById('confirm-password').value;
+
+    // Run all validations
+    const usernameResult = validateUsername(username);
+    const emailResult = validateEmail(email);
+    const passwordResult = validatePassword(password);
+    const confirmResult = validateConfirmPassword(confirmPassword, password);
+
+    // Show all validation states
+    setFieldValidation('username-valid', 'username-invalid', 'username-msg', usernameResult);
+    document.getElementById('username').classList.toggle('valid', usernameResult.valid);
+    document.getElementById('username').classList.toggle('invalid', !usernameResult.valid);
+
+    setFieldValidation('email-valid', 'email-invalid', 'email-msg', emailResult);
+    document.getElementById('email').classList.toggle('valid', emailResult.valid);
+    document.getElementById('email').classList.toggle('invalid', !emailResult.valid);
+
+    updateStrengthBar(passwordResult.score || 0);
+
+    setFieldValidation('confirm-valid', 'confirm-invalid', 'confirm-msg', confirmResult);
+    document.getElementById('confirm-password').classList.toggle('valid', confirmResult.valid);
+    document.getElementById('confirm-password').classList.toggle('invalid', !confirmResult.valid);
+
+    if (!usernameResult.valid || !emailResult.valid || !passwordResult.valid || !confirmResult.valid) {
+      return;
+    }
+
+    loginBtn.classList.add('loading');
+    await new Promise(r => setTimeout(r, 1000));
+
+    // Save new user
+    const hashedPassword = await hashPassword(password);
+    const users = getUsers();
+    users.push({
+      username: username.toLowerCase(),
+      email: email.toLowerCase(),
+      passwordHash: hashedPassword,
+      role: 'user',
+      createdAt: Date.now(),
+    });
+    saveUsers(users);
+
+    completeLogin(username.toLowerCase(), 'user');
+  }
 });
 
 // ── Check Existing Session ──
@@ -656,8 +1224,7 @@ form.addEventListener('submit', async (e) => {
     try {
       const data = JSON.parse(session);
       if (data.user && data.loginTime) {
-        // Session exists, auto-redirect
-        document.getElementById('username').value = data.user;
+        window.location.href = 'showhand.html';
       }
     } catch {}
   }

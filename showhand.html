@@ -864,14 +864,14 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
 
 <script type="module">
 /* ── Session Guard ── */
-(function() {
+{
   const s = localStorage.getItem('pf_session') || sessionStorage.getItem('pf_session');
-  if (!s) { window.location.href = 'login.html'; return; }
-  try {
-    const d = JSON.parse(s);
-    if (!d.user) { window.location.href = 'login.html'; return; }
-  } catch { window.location.href = 'login.html'; return; }
-})();
+  let valid = false;
+  if (s) {
+    try { valid = !!JSON.parse(s).user; } catch {}
+  }
+  if (!valid) { window.location.href = 'login.html'; throw new Error('Unauthorized'); }
+}
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -880,7 +880,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 /* ─────────────────────────── CONFIG ─────────────────────────── */
 const CONFIG = {
-  particleCount: 5000,
+  particleCount: 8000,
   particleSize: 2.0,
   speed: 1.0,
   particleColor: '#00e5ff',
@@ -1560,8 +1560,14 @@ function updateOpeningMeter(degree) {
 }
 
 let handsModule = null;
+let mpCameraInstance = null;
 
 async function initMediaPipe() {
+  // Stop previous camera instance to avoid duplicate loops
+  if (mpCameraInstance) {
+    try { mpCameraInstance.stop(); } catch {}
+    mpCameraInstance = null;
+  }
   // Load MediaPipe Hands via script tag
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -1676,7 +1682,7 @@ async function initMediaPipe() {
 
   // MediaPipe camera loop (throttled: skip every other frame)
   let mpFrameSkip = 0;
-  const mpCamera = new window.Camera(videoEl, {
+  mpCameraInstance = new window.Camera(videoEl, {
     onFrame: async () => {
       if (handsModule && ++mpFrameSkip % 2 === 0) {
         await handsModule.send({ image: videoEl });
@@ -1685,7 +1691,7 @@ async function initMediaPipe() {
     width: 640,
     height: 480,
   });
-  mpCamera.start();
+  mpCameraInstance.start();
 }
 
 function setHudState(id, active, text) {
@@ -2274,13 +2280,13 @@ function animate() {
   // Model transition state machine (runs in main loop for seamless physics handoff)
   if (modelTransition.active) {
     const now = performance.now();
-    const elapsed = now - modelTransition.startTime;
+    const transitionElapsed = now - modelTransition.startTime;
     const durationMs = modelTransition.duration * 1000;
     const holdDurationMs = modelTransition.holdDuration * 1000;
     const releaseDurationMs = modelTransition.releaseDuration * 1000;
 
     if (modelTransition.phase === 'morphing') {
-      const rawT = Math.min(elapsed / durationMs, 1);
+      const rawT = Math.min(transitionElapsed / durationMs, 1);
       const t = rawT * rawT * (3 - 2 * rawT); // smoothstep
 
       const pos = posBuffer.array;
@@ -2309,12 +2315,12 @@ function animate() {
         modelTransition._holdVelZeroed = true;
       }
 
-      if (elapsed >= holdDurationMs) {
+      if (transitionElapsed >= holdDurationMs) {
         modelTransition.phase = 'releasing';
         modelTransition.startTime = now;
       }
     } else if (modelTransition.phase === 'releasing') {
-      const rawT = Math.min(elapsed / releaseDurationMs, 1);
+      const rawT = Math.min(transitionElapsed / releaseDurationMs, 1);
       // Smooth ramp: starts slow, accelerates (ease-in quadratic)
       const blend = rawT * rawT;
 
