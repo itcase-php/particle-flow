@@ -76,7 +76,7 @@ All dependencies are loaded from CDN at runtime. No `npm install`, no `node_modu
 
 ### Hand Gesture Control
 
-Detects gestures via webcam with **stability filtering** (ring buffer of 8 frames, 60% majority threshold + 4 consecutive frames required) to prevent jitter:
+Detects gestures via webcam with **adaptive calibration**, **landmark visibility filtering**, and **recency-weighted stability filtering** to prevent jitter:
 
 | Gesture | Fingers | Shape | Particle Behavior |
 |---------|---------|-------|-------------------|
@@ -86,6 +86,11 @@ Detects gestures via webcam with **stability filtering** (ring buffer of 8 frame
 | Peace Sign | 2 | Firework | Particles burst into multi-center firework explosions |
 
 Each gesture maps to a distinct physics profile controlling attraction, stiffness, speed, trail, and swirl. Parameters are smoothly interpolated each frame (factor ~ `dt * 6`).
+
+**Gesture detection enhancements:**
+- **Visibility filtering** — MediaPipe landmark confidence scores (0-1) are checked against a 0.5 threshold; low-confidence joints are skipped to prevent false positives from occlusion
+- **Adaptive calibration** — Hand size (wrist-to-middle-MCP) is tracked with exponential smoothing; pinch distance thresholds scale proportionally so small and large hands are both detected accurately
+- **Recency-weighted stabilization** — Ring buffer of 8 frames uses linear weighting (recent frames score higher), requiring 60% weighted majority + 4 consecutive frames before switching gestures
 
 ### Particle System
 
@@ -139,7 +144,7 @@ State machine: `idle -> morphing -> holding -> releasing -> idle`
 - **User database**: registered accounts stored in `localStorage` (`pf_users` key) with SHA-256 hashed passwords (SubtleCrypto with djb2 fallback for `file://` context)
 - **Auto-login after registration** — redirects directly to the 3D experience
 - **Session persistence**: `localStorage` (remember me) or `sessionStorage` (session-only) under `pf_session` key
-- **Session guard** on main page — halts module execution and redirects unauthorized users
+- **Session guard with credential re-verification** on main page — on each page load, verifies the user still exists in the database and the stored password hash matches the session credential; halts module execution and redirects unauthorized users
 - **Logout button** in the control panel area (visible when panel is collapsed)
 
 ### Control Panel
@@ -195,12 +200,14 @@ Hand Canvas Overlay                  CPU Spring-Damper Simulation
 
 ### Gesture Detection Flow
 
-1. **MediaPipe Hands** processes each webcam frame (throttled: every other frame) and returns 21 hand landmarks
-2. **Finger counting**: Thumb uses tip-to-index-MCP distance (>0.06 threshold); other fingers compare tip Y vs PIP joint Y
-3. **Opening degree**: Thumb tip to index tip distance, normalized to 0-1 with smoothstep easing
-4. **Stability filter**: Ring buffer of 8 frames, 60% majority threshold + 4 consecutive frames required before gesture change
-5. **Physics profile mapping**: Each gesture maps to a profile dictating particle behavior
-6. **Smooth interpolation**: All physics parameters lerp toward target values each frame
+1. **MediaPipe Hands** processes each webcam frame (throttled: every other frame) and returns 21 hand landmarks with per-landmark visibility scores
+2. **Visibility filtering**: Landmarks below 0.5 confidence threshold are skipped, preventing false detections from occluded or uncertain joints
+3. **Finger counting**: Thumb uses tip-to-index-MCP distance (>0.06 threshold); other fingers compare tip Y vs PIP joint Y — both require valid visibility
+4. **Adaptive calibration**: Hand size (wrist-to-middle-MCP distance) is tracked with exponential smoothing (0.95/0.05); pinch thresholds scale proportionally so both small and large hands are detected accurately
+5. **Opening degree**: Thumb tip to index tip distance, normalized to 0-1 using adaptive min/max, mapped with smoothstep easing
+6. **Recency-weighted stability filter**: Ring buffer of 8 frames with linear weighting (recent frames count more); 60% weighted threshold + 4 consecutive frames required before gesture change
+7. **Physics profile mapping**: Each gesture maps to a profile dictating particle behavior
+8. **Smooth interpolation**: All physics parameters lerp toward target values each frame
 
 ### Particle Physics
 
@@ -269,7 +276,7 @@ Both HTML files are **self-contained single-file applications** (HTML + CSS + JS
 |    #webcam-container  Camera + hand overlay   |
 +---------------------------------------------+
 |  <script type="module">                      |
-|    Session Guard (halt on unauthorized)       |
+|    Session Guard + Credential Re-verification|
 |    Three.js Scene Setup (renderer, camera)    |
 |    Starfield (custom shader, 4000 stars)     |
 |    Particle System (custom shader, N pts)    |
@@ -317,12 +324,17 @@ Both HTML files are **self-contained single-file applications** (HTML + CSS + JS
 
 ### Finger Detection
 
-- **Thumb**: tip-to-index-MCP distance > 0.06 threshold
-- **Other fingers**: tip Y position vs PIP joint Y (MediaPipe Y-down coordinate system)
+- **Visibility gate**: Each landmark is checked against a 0.5 confidence threshold before use — low-visibility joints are skipped entirely
+- **Thumb**: tip-to-index-MCP distance > 0.06 threshold (only if both landmarks pass visibility check)
+- **Other fingers**: tip Y position vs PIP joint Y (MediaPipe Y-down coordinate system), only evaluated when both landmarks are visible
+
+### Adaptive Calibration
+
+Hand size (wrist to middle MCP distance) is tracked with exponential moving average (factor 0.95). Pinch distance thresholds scale proportionally to observed hand size, ensuring accurate detection across different hand sizes.
 
 ### Opening Degree
 
-Thumb tip (landmark 4) to index tip (landmark 8) distance, normalized to 0-1 using calibrated min/max, mapped with smoothstep easing to a disperse factor controlling particle spread.
+Thumb tip (landmark 4) to index tip (landmark 8) distance, normalized to 0-1 using adaptive min/max (scaled to hand size), mapped with smoothstep easing to a disperse factor controlling particle spread.
 
 ### Physics Profiles per Gesture
 

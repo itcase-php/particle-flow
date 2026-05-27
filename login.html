@@ -1108,9 +1108,11 @@ document.getElementById('password').addEventListener('input', (e) => debouncedPa
 document.getElementById('confirm-password').addEventListener('input', (e) => debouncedConfirm(e.target.value));
 
 // ── Login Completion ──
-function completeLogin(username, role) {
+function completeLogin(username, role, passwordHash) {
   const remember = document.getElementById('remember').checked;
   const session = { user: username, role, loginTime: Date.now() };
+  // Store password hash for credential re-verification on page load
+  if (passwordHash) session.pwdHash = passwordHash;
 
   if (remember) {
     localStorage.setItem('pf_session', JSON.stringify(session));
@@ -1154,14 +1156,14 @@ form.addEventListener('submit', async (e) => {
     const registeredUser = users.find(u => u.username === username.toLowerCase());
 
     if (registeredUser && registeredUser.passwordHash === hashedInput) {
-      completeLogin(registeredUser.username, registeredUser.role);
+      completeLogin(registeredUser.username, registeredUser.role, hashedInput);
       return;
     }
 
     // Fall back to demo accounts
     const demoAccount = DEMO_ACCOUNTS[username.toLowerCase()];
     if (demoAccount && demoAccount.password === password) {
-      completeLogin(username, demoAccount.role);
+      completeLogin(username, demoAccount.role, null);
       return;
     }
 
@@ -1213,7 +1215,7 @@ form.addEventListener('submit', async (e) => {
     });
     saveUsers(users);
 
-    completeLogin(username.toLowerCase(), 'user');
+    completeLogin(username.toLowerCase(), 'user', hashedPassword);
   }
 });
 

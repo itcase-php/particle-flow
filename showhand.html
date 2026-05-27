@@ -863,12 +863,41 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
 </script>
 
 <script type="module">
-/* ── Session Guard ── */
+/* ── Session Guard with Credential Re-verification ── */
 {
   const s = localStorage.getItem('pf_session') || sessionStorage.getItem('pf_session');
   let valid = false;
   if (s) {
-    try { valid = !!JSON.parse(s).user; } catch {}
+    try {
+      const session = JSON.parse(s);
+      if (session.user) {
+        const USERS_KEY = 'pf_users';
+        const DEMO_ACCOUNTS = { 'admin': 'admin123', 'user': 'user123' };
+        const uname = session.user.toLowerCase();
+
+        // Verify user still exists in registered accounts or demo accounts
+        if (DEMO_ACCOUNTS[uname]) {
+          valid = true;  // Demo account still valid
+        } else {
+          let users = [];
+          try { users = JSON.parse(localStorage.getItem(USERS_KEY)) || []; } catch {}
+          const registered = users.find(u => u.username === uname);
+          if (registered && registered.passwordHash) {
+            // Re-verify password hash if stored in session
+            if (session.pwdHash) {
+              valid = registered.passwordHash === session.pwdHash;
+            } else {
+              valid = true;  // Legacy session without hash — user exists
+            }
+          }
+        }
+        // Clear invalid session
+        if (!valid) {
+          localStorage.removeItem('pf_session');
+          sessionStorage.removeItem('pf_session');
+        }
+      }
+    } catch {}
   }
   if (!valid) { window.location.href = 'login.html'; throw new Error('Unauthorized'); }
 }
@@ -1348,10 +1377,16 @@ const GESTURE_STABILITY_THRESHOLD = 4;
 const GESTURE_HISTORY_SIZE = 8;
 
 // Calibration: raw thumb-index distance boundaries (tuned for MediaPipe normalized coords)
-const PINCH_DIST_MIN = 0.025;  // Tight pinch / fist
-const PINCH_DIST_MAX = 0.20;   // Fully open hand
+const PINCH_DIST_MIN = 0.025;  // Tight pinch / fist (default)
+const PINCH_DIST_MAX = 0.20;   // Fully open hand (default)
 const OPENING_THRESHOLD_LOW = 0.3;
 const OPENING_THRESHOLD_HIGH = 0.7;
+
+// Adaptive calibration — dynamically adjusts based on observed hand size
+const VISIBILITY_THRESHOLD = 0.5;  // MediaPipe landmark visibility minimum
+let adaptivePinchMin = PINCH_DIST_MIN;
+let adaptivePinchMax = PINCH_DIST_MAX;
+let handSizeSmoothed = 0;  // Smoothed wrist-to-middle-MCP distance
 
 // Detection plane for mapping 2D hand to 3D
 const raycaster = new THREE.Raycaster();
@@ -1377,9 +1412,9 @@ function calcPinchDist(landmarks) {
 }
 
 function calcOpeningDegree(pinchDist) {
-  // Map raw pinch distance to normalized 0-1 range
+  // Map raw pinch distance to normalized 0-1 range using adaptive calibration
   // 0 = fist/pinch, 1 = fully open palm
-  const raw = (pinchDist - PINCH_DIST_MIN) / (PINCH_DIST_MAX - PINCH_DIST_MIN);
+  const raw = (pinchDist - adaptivePinchMin) / (adaptivePinchMax - adaptivePinchMin);
   return THREE.MathUtils.clamp(raw, 0, 1);
 }
 
@@ -1412,25 +1447,34 @@ function calcPalmAngle(landmarks) {
   return Math.atan2(middle.y - wrist.y, middle.x - wrist.x);
 }
 
+function lmVisible(lm) {
+  // MediaPipe provides .visibility (0-1); treat > threshold as reliable
+  return lm.visibility == null || lm.visibility > VISIBILITY_THRESHOLD;
+}
+
 function calcFingerCount(landmarks) {
   // Finger tip indices: thumb=4, index=8, middle=12, ring=16, pinky=20
   // Finger PIP (proximal interphalangeal) joints: index=6, middle=10, ring=14, pinky=18
   // Thumb IP joint: 3, thumb MCP: 2
   let count = 0;
 
-  // Thumb: compare tip x vs IP joint x (depends on hand orientation)
-  // Use a simpler check: thumb tip vs index MCP (landmark 5) distance
+  // Thumb: tip-to-index-MCP distance with visibility check
   const thumbTip = landmarks[4];
   const indexMCP = landmarks[5];
-  const thumbDist = Math.sqrt((thumbTip.x - indexMCP.x) ** 2 + (thumbTip.y - indexMCP.y) ** 2);
-  if (thumbDist > 0.06) count++;
+  if (lmVisible(thumbTip) && lmVisible(indexMCP)) {
+    const thumbDist = Math.sqrt((thumbTip.x - indexMCP.x) ** 2 + (thumbTip.y - indexMCP.y) ** 2);
+    if (thumbDist > 0.06) count++;
+  }
 
   // Other 4 fingers: tip y < PIP y means extended (MediaPipe y increases downward)
+  // Skip finger if either landmark has low visibility
   const fingerTips = [8, 12, 16, 20];
   const fingerPIPs = [6, 10, 14, 18];
   for (let i = 0; i < 4; i++) {
-    if (landmarks[fingerTips[i]].y < landmarks[fingerPIPs[i]].y) {
-      count++;
+    const tip = landmarks[fingerTips[i]];
+    const pip = landmarks[fingerPIPs[i]];
+    if (lmVisible(tip) && lmVisible(pip)) {
+      if (tip.y < pip.y) count++;
     }
   }
 
@@ -1454,25 +1498,30 @@ function stabilizeGesture(rawGesture) {
     handState.gestureHistory.shift();
   }
 
-  // Count occurrences of each gesture in history
-  const counts = {};
-  for (const g of handState.gestureHistory) {
-    counts[g] = (counts[g] || 0) + 1;
+  // Recency-weighted voting: recent frames count more
+  // Weight = index+1 (oldest=1, newest=N)
+  const weights = {};
+  const len = handState.gestureHistory.length;
+  for (let i = 0; i < len; i++) {
+    const g = handState.gestureHistory[i];
+    weights[g] = (weights[g] || 0) + (i + 1);
   }
 
-  // Find the most frequent gesture
-  let maxCount = 0;
+  // Find the gesture with the highest weighted score
+  let maxWeight = 0;
   let dominant = rawGesture;
-  for (const [g, c] of Object.entries(counts)) {
-    if (c > maxCount) {
-      maxCount = c;
+  for (const [g, w] of Object.entries(weights)) {
+    if (w > maxWeight) {
+      maxWeight = w;
       dominant = g;
     }
   }
 
-  // Only switch if the dominant gesture appears enough times (majority of recent history)
-  const threshold = Math.ceil(GESTURE_HISTORY_SIZE * 0.6);
-  if (maxCount >= threshold) {
+  // Total possible weight for a full buffer
+  const totalWeight = len * (len + 1) / 2;
+  // Only switch if the dominant gesture has enough weighted presence (60% of total weight)
+  const threshold = totalWeight * 0.6;
+  if (maxWeight >= threshold) {
     if (dominant !== handState.gesture) {
       // Gesture is switching — require it to be the raw gesture for enough consecutive frames
       if (rawGesture === dominant) {
@@ -1606,6 +1655,17 @@ async function initMediaPipe() {
       handState.pinchDist = calcPinchDist(landmarks);
       handState.openness = calcOpenness(landmarks);
       handState.palmAngle = calcPalmAngle(landmarks);
+
+      // Adaptive calibration: track hand size to dynamically adjust pinch thresholds
+      const wrist = landmarks[0];
+      const middleMCP = landmarks[9];
+      const currentHandSize = Math.sqrt((wrist.x - middleMCP.x) ** 2 + (wrist.y - middleMCP.y) ** 2);
+      handSizeSmoothed = handSizeSmoothed === 0 ? currentHandSize : handSizeSmoothed * 0.95 + currentHandSize * 0.05;
+      // Scale thresholds proportionally to observed hand size (reference: ~0.15 normalized)
+      const handScale = handSizeSmoothed / 0.15;
+      adaptivePinchMin = PINCH_DIST_MIN * handScale;
+      adaptivePinchMax = Math.max(PINCH_DIST_MAX * handScale, adaptivePinchMin + 0.05);
+
       handState.openingDegree = calcOpeningDegree(handState.pinchDist);
       handState.fingerCount = calcFingerCount(landmarks);
 
